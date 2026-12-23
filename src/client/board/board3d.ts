@@ -92,6 +92,9 @@ export class Board3D implements BoardView {
   #temps: THREE.Object3D[] = [];
   #owned = new Set<THREE.Object3D>();
   #extras: THREE.Group[] = []; // promoted pieces not yet on the map
+  /** The beaten king: stays down once its scene has finished, until the position changes. */
+  #doomed: THREE.Object3D | null = null;
+  #fallen: THREE.Object3D | null = null;
   #fx: FxSystem;
   #orientation: Color = 'w';
   #marks = new THREE.Group();
@@ -225,7 +228,7 @@ export class Board3D implements BoardView {
   step(dt: number) {
     if (this.#clip) {
       this.#clip.advance(dt * this.#fx.timeScale);
-      if (this.#clip.done()) { this.#clip = null; this.#settle(); }
+      if (this.#clip.done()) { this.#clip = null; this.#fallen = this.#doomed; this.#settle(); }
     }
     this.#fx.update(dt);
     this.#arena.update(dt);
@@ -237,6 +240,7 @@ export class Board3D implements BoardView {
   }
 
   setPosition(fen: string) {
+    this.#doomed = this.#fallen = null;
     this.#clip?.end?.();
     this.#clip = null;
     this.#fx.clear();
@@ -271,9 +275,11 @@ export class Board3D implements BoardView {
       let g = this.#pieces.get(s);
       if (!g) this.#pieces.set(s, (g = spare.get(c + t)?.pop() ?? this.#factory.make(t, c)));
       this.#scene.add(g);
-      g.position.copy(squarePos(s));
-      g.rotation.set(0, homeYaw(t, c), 0);
-      g.scale.setScalar(1);
+      if (g !== this.#fallen) {
+        g.position.copy(squarePos(s));
+        g.rotation.set(0, homeYaw(t, c), 0);
+        g.scale.setScalar(1);
+      }
       g.visible = true;
       for (const m of g.children) { m.position.setScalar(0); m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.visible = true; }
     }
@@ -282,6 +288,7 @@ export class Board3D implements BoardView {
 
   playMove(ev: MoveEvent) {
     this.#skip();
+    this.#doomed = this.#fallen = null;
     const mover = this.#pieces.get(ev.from);
     this.#fen = ev.fen;
     if (!mover || settings.anim === 'off') {
@@ -299,6 +306,7 @@ export class Board3D implements BoardView {
       this.#extras.push(promoted);
     }
     const king = ev.checkedKing && this.#pieces.get(ev.checkedKing);
+    if (ev.mate && king) this.#doomed = king;
     const ctx: AnimCtx = {
       ev, level: settings.anim, mover, victim, rook, promoted, king,
       from: squarePos(ev.from), to: squarePos(ev.to),
@@ -342,6 +350,8 @@ export class Board3D implements BoardView {
     const w = king('w'), b = king('b');
     if (!w || !b) return;
     this.#skip();
+    this.#fallen = null;
+    this.#doomed = winner && (winner === 'w' ? b : w);
     this.#run([() => gameOver({ winner, kings: { w, b }, fx: this.#fx })]);
   }
 
