@@ -260,7 +260,7 @@ export class Board3D implements BoardView {
       this.#camera.position.copy(this.#basePos);
       this.#camera.lookAt(0, 0, 0);
       this.#camera.updateMatrixWorld();
-      const fits = [-4.3, 4.3].every((x) => [-4.3, 4.3].every((z) => [0, 1].every((y) => {
+      const fits = [-4.45, 4.45].every((x) => [-4.5, 4.5].every((z) => [0, 1].every((y) => {
         v.set(x, y && z * side < 0 ? 1.2 : 0, z).project(this.#camera);
         return Math.abs(v.x) < 0.99 && Math.abs(v.y) < 0.99;
       })));
