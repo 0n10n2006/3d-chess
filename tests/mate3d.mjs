@@ -28,7 +28,7 @@ for (const san of ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7']) {
 const t = Date.now();
 await w.waitForTimeout(2600);
 await w.screenshot({ path: `${out}/mate-${engine}.png` });
-await Promise.all([w, k].map((p) => p.getByRole('button', { name: 'Rematch' }).waitFor()));
+await Promise.all([w, k].map((p) => p.locator('.notice.end').waitFor()));
 console.log(engine, 'end panel after', Date.now() - t, 'ms;', (await w.locator('.notice.end').innerText()).replace(/\s+/g, ' '));
 await k.screenshot({ path: `${out}/lost-${engine}.png` });
 await k.getByRole('button', { name: 'Review' }).first().click();

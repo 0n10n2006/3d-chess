@@ -181,6 +181,7 @@ export class Board3D implements BoardView {
     r.shadowMap.enabled = true;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     this.el.className = 'board3d';
+    Object.assign(this.el, { board: this }); // handle for the browser tests
     this.el.style.cssText = 'position:relative;width:100%;height:100%;touch-action:none;overflow:hidden';
     r.domElement.style.cssText = 'display:block;width:100%;height:100%';
     this.el.append(r.domElement);
@@ -223,6 +224,8 @@ export class Board3D implements BoardView {
 
   get fx() { return this.#fx; }
   get animating() { return this.#clip !== null; }
+  /** Squares whose piece is off the ground. */
+  get lifted() { return [...this.#pieces].filter(([, g]) => g.position.y > 0.01).map(([s]) => s); }
   /** Draw calls and triangles of the last frame, for the sandbox. */
   get stats() { const { calls, triangles } = this.#renderer.info.render; return { calls, triangles, ratio: this.#ratio }; }
 

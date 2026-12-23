@@ -1,20 +1,30 @@
 import type { IncomingMessage } from 'node:http';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import type { Time } from './time.ts';
 
 const PRIVATE = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd]|fe80)/i;
 const plain = (ip: string) => ip.trim().replace(/^::ffff:/i, '').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1');
 
+/** Cloudflare sits in front of the host, so its own address is the last one added. Ranges: cloudflare.com/ips */
+const CDN = new BlockList();
+for (const range of `173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20
+  188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22
+  2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32`.split(/\s+/)) {
+  const [net, bits] = range.split('/') as [string, string];
+  CDN.addSubnet(net, Number(bits), net.includes(':') ? 'ipv6' : 'ipv4');
+}
+const isCdn = (ip: string) => CDN.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
+
 /**
  * The address used for limits, or null when it cannot be known (then no per-address limit applies).
  * x-forwarded-for counts only when the peer is itself on a private network, meaning our own proxy. The proxy
- * appends on the right, so the last public entry is the real one and anything a client forged sits to its left.
+ * appends on the right, so the last public entry that is not the CDN is the real one and anything a client forged sits to its left.
  */
 export function clientIp(req: IncomingMessage): string | null {
   const peer = plain(req.socket.remoteAddress ?? '');
   let ip: string | undefined = peer;
   if (!peer || PRIVATE.test(peer)) {
-    ip = String(req.headers['x-forwarded-for'] ?? '').split(',').map(plain).reverse().find((a) => isIP(a) && !PRIVATE.test(a));
+    ip = String(req.headers['x-forwarded-for'] ?? '').split(',').map(plain).reverse().find((a) => isIP(a) && !PRIVATE.test(a) && !isCdn(a));
   }
   if (!ip) return null;
   return isIP(ip) === 6 ? ip.split(':').slice(0, 4).join(':') : ip; // one IPv6 customer owns a whole /64
