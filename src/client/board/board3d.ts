@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Color, MoveEvent, PieceSymbol, Square } from '../../shared/protocol.ts';
 import { captures } from '../anim/captures.ts';
+import { warmCaptures } from '../anim/captures.ts';
 import { check, checkmate, gameOver } from '../anim/finale.ts';
 import { FxSystem } from '../anim/fx.ts';
 import { gaits } from '../anim/moves.ts';
@@ -114,6 +115,7 @@ export class Board3D implements BoardView {
     const b = new Board3D();
     await b.#factory.load();
     if (b.#fen) b.setPosition(b.#fen);
+    void warmCaptures(b.#renderer, b.#scene, b.#camera, (['p', 'n', 'b', 'r', 'q'] as const).map((t) => b.#factory.make(t, 'w')));
     return b;
   }
 
