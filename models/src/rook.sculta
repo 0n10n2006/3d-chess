@@ -1,0 +1,14 @@
+# Rook: a heavy castle tower. 1 unit = 1 board square. Z-up in Sculta, Y-up in the GLB.
+# Part names are material slots: body, trim, accent, felt.
+# Foot follows the pawn scaled to r=0.32; the two notches in the shaft are stone course lines.
+_tower = revolve([(0,0.02),(0.303,0.02),(0.32,0.039),(0.32,0.079),(0.303,0.101),(0.264,0.118),(0.252,0.159),(0.238,0.191),(0.211,0.225),(0.202,0.258),(0.198,0.284),(0.184,0.293),(0.196,0.302),(0.185,0.450),(0.171,0.459),(0.183,0.468),(0.180,0.525),(0.200,0.552),(0.172,0.580),(0.190,0.602),(0.232,0.620),(0.262,0.640),(0.268,0.654),(0.268,0.844),(0.252,0.860),(0.192,0.860),(0.176,0.844),(0.176,0.700),(0,0.700)],segs=48)
+# Three bars through the centre make six gaps; merlons face front and back.
+_gap = box(0.7,0.100,0.2,z0=0.742)
+_slit = box(0.048,0.10,0.116,z0=0.318)
+body = _tower | cut(_gap) | cut(_gap | rot(0,0,60)) | cut(_gap | rot(0,0,120)) | cut(_slit | move(0,0.212,0) | radial(4,r=0)) | mat("body",color=(0.85,0.8,0.7),metallic=0,roughness=0.35) | smooth(angle=40)
+# Same rounded collar and foot ring as the pawn. Profiles end on their first point to stay hollow.
+_collar = revolve([(0.167,0.592),(0.188,0.541),(0.224,0.541),(0.243,0.551),(0.251,0.567),(0.243,0.582),(0.224,0.592),(0.167,0.592)],segs=48)
+_ring = revolve([(0.241,0.115),(0.277,0.117),(0.268,0.143),(0.241,0.150),(0.241,0.115)],segs=48)
+trim = _collar | add(_ring) | mat("trim",color=(0.9,0.65,0.25),metallic=1,roughness=0.25) | smooth(angle=85)
+accent = box(0.048,0.02,0.116,z0=0.318) | move(0,0.157,0) | radial(4,r=0) | mat("accent",color=(1,0.45,0.1),emissive=(1,0.4,0.08),metallic=0,roughness=0.4)
+felt = cyl(0.297,0.02,segs=48,z0=0) | mat("felt",color=(0.08,0.2,0.12),metallic=0,roughness=1)

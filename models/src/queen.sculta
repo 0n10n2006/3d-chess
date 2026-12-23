@@ -1,0 +1,12 @@
+# Queen: slim concave stem, stacked collars, open eight-point coronet around a dome and jewel finial.
+# Points sit at k*45 degrees, so one faces front (+Y). Notches are cut before the dome is added.
+_cup = revolve([(0,0.86),(0.115,0.86),(0.128,0.91),(0.155,0.98),(0.20,1.065),(0.268,1.16),(0.218,1.16),(0.160,1.075),(0.13,1.02),(0,1.02)],segs=48)
+_notch = cyl(0.08,0.30,segs=24,axis=x) | move(0.24,0,1.158)
+_crown = _cup | cut([_notch | rot(0,0,22.5+45*k) for k in range(8)])
+body = revolve([(0,0.02),(0.332,0.02),(0.35,0.038),(0.35,0.085),(0.332,0.108),(0.289,0.126),(0.275,0.17),(0.26,0.205),(0.217,0.25),(0.162,0.32),(0.124,0.41),(0.102,0.52),(0.092,0.62),(0.097,0.675),(0.125,0.715),(0.125,0.775),(0.11,0.80),(0.11,0.83),(0.122,0.85),(0.122,0.87),(0,0.87)],segs=48) | add(_crown) | add(sphere(0.118,segs=32), at=(0,0,1.05)) | add(cyl(0.032,0.06,segs=24), at=(0,0,1.17)) | mat("body",color=(0.85,0.8,0.7),metallic=0,roughness=0.35) | smooth(angle=40)
+# Rounded collars and foot ring follow the pawn's profiles. They end on their first point to stay hollow.
+def _collar(r,z,t) = revolve([(0.08,z+t),(0.08,z-t),(r-0.025,z-t),(r-0.007,z-0.6*t),(r,z),(r-0.007,z+0.6*t),(r-0.025,z+t),(0.08,z+t)],segs=48)
+_ring = revolve([(0.264,0.123),(0.303,0.125),(0.2935,0.153),(0.264,0.161),(0.264,0.123)],segs=48)
+trim = _collar(0.195,0.73,0.024) | add(_collar(0.162,0.786,0.02)) | add(_collar(0.15,0.86,0.019)) | add(_ring) | mat("trim",color=(0.9,0.65,0.25),metallic=1,roughness=0.25) | smooth(angle=85)
+accent = sphere(0.056,segs=24) | move(0,0,1.224) | add([sphere(0.028,segs=14) | move(0.167,0,0.992) | rot(0,0,45*k) for k in range(8)]) | mat("accent",color=(0.75,0.08,0.2),metallic=0.1,roughness=0.1) | smooth(angle=40)
+felt = cyl(0.325,0.02,segs=48,z0=0) | mat("felt",color=(0.08,0.2,0.12),metallic=0,roughness=1)
