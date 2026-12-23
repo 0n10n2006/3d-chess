@@ -1,0 +1,68 @@
+/* Shared by the review and puzzle pages. Colours come from styles.css. */
+.rv { --meh: #e8c04a; display: grid; gap: 8px; max-width: 1400px; margin: 0 auto; }
+.rv-board { display: flex; gap: 6px; height: min(calc(100vw - 24px), 52dvh); min-width: 0; }
+.rv-stage { position: relative; flex: 1; min-width: 0; }
+.rv-side { display: grid; gap: 8px; align-content: start; min-width: 0; }
+
+/* The fill is White's share and always grows from White's side of the board. */
+.rv-bar { position: relative; width: 18px; flex: none; background: #2a2329; overflow: hidden; border-radius: 3px; }
+.rv-bar.off { visibility: hidden; }
+.rv-bar > div { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bone); transition: height .3s ease-out; }
+.rv-bar.flip { background: var(--bone); }
+.rv-bar.flip > div { background: #2a2329; }
+.rv-bar > span { position: absolute; inset: auto 0 50%; text-align: center; font: 700 10px/16px var(--text); letter-spacing: -.04em; background: var(--ridge); color: var(--bone); white-space: nowrap; }
+
+.rv-nav { display: flex; justify-content: space-between; background: var(--stone); touch-action: pan-y; }
+.rv-nav .icon-btn { flex: 1; height: 48px; }
+.rv-info { touch-action: pan-y; min-height: 68px; }
+.rv-line { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.rv-score { font: 800 26px/1 var(--display); min-width: 48px; }
+.rv-score:empty { display: none; }
+.rv-pv { flex: 1; min-width: 0; font-size: 14px; color: var(--ash); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rv-line .link { flex: none; }
+.rv-verdict { min-height: 24px; font-weight: 600; }
+
+.rv-graph { height: 72px; background: #2a2329; cursor: pointer; touch-action: pan-y; }
+.rv-graph svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.rv-graph path { vector-effect: non-scaling-stroke; fill: none; stroke-width: 1; }
+.rv-graph .white { fill: #cfc3b5; }
+.rv-graph .mid { stroke: #8a7a6d; stroke-dasharray: 3 3; }
+.rv-graph .tick { stroke-width: 2; stroke: currentColor; opacity: .75; }
+.rv-graph .at { stroke: var(--ember); stroke-width: 3; }
+
+.rv-title { font-size: 14px; color: var(--ash); overflow-wrap: anywhere; }
+.rv-moves { display: flex; flex-wrap: wrap; align-items: center; max-height: 200px; overflow-y: auto; background: var(--stone); padding: 4px; }
+.rv-moves .mv { display: inline-flex; align-items: center; }
+.rv-moves button { min-height: 40px; min-width: 40px; padding: 0 7px; border: 0; border-radius: 4px; background: none; font-weight: 600; }
+.rv-moves button[aria-current] { background: var(--ridge); box-shadow: inset 0 -2px var(--ember); }
+.rv-moves i { font-style: normal; margin-left: 2px; }
+.rv-var { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; padding-left: 10px; margin: 2px 0; border-left: 3px solid var(--ridge); }
+.rv-var .mv button { font-weight: 400; }
+
+.j-best { color: var(--good); } .j-inaccuracy { color: var(--meh); } .j-mistake { color: var(--ember); } .j-blunder { color: var(--danger); }
+.rv-summary table { width: 100%; border-collapse: collapse; background: var(--stone); }
+.rv-summary th, .rv-summary td { padding: 5px 12px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rv-summary th[scope=row] { text-align: left; }
+.rv-summary thead { color: var(--ash); font-size: 14px; }
+.rv-summary .acc td { font: 800 24px/1.1 var(--display); }
+.rv-run { display: flex; align-items: center; gap: 12px; }
+.rv-run progress { flex: 1; min-width: 60px; accent-color: var(--ember); }
+.rv-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-tools .btn { flex: 1; padding: 0 12px; }
+.rv-paste { width: 100%; padding: 10px 12px; border: 1px solid var(--ridge); border-radius: 6px; background: var(--pit); color: inherit; font: 16px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
+.rv-error { color: #ff8a78; font-weight: 600; }
+.rv-error:empty { display: none; }
+
+.pz-stats { color: var(--ash); } .pz-stats b { color: var(--bone); margin-right: 10px; font-variant-numeric: tabular-nums; }
+.pz-say { font: 800 26px/1.15 var(--display); min-height: 60px; }
+.pz-about { color: var(--ash); font-size: 14px; } .pz-about a { color: var(--ember); display: inline-block; padding: 6px 0; }
+.pz-acts { display: flex; gap: 8px; } .pz-acts .btn { flex: 1; min-height: 50px; padding: 0 10px; }
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .rv { grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 420px); gap: 16px; }
+  .rv-board { height: calc(100dvh - 68px - var(--st) - var(--sb)); }
+  .rv-side { height: calc(100dvh - 68px - var(--st) - var(--sb)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ridge) transparent; }
+  .rv-moves { max-height: 34dvh; }
+  .rv-moves button { min-height: 32px; min-width: 0; }
+}
+@media (min-width: 760px) and (orientation: portrait) { .rv-board { height: min(calc(100vw - 24px), 62dvh); } }

@@ -80,6 +80,33 @@ function arena() {
   };
 }
 
+/** File letters and rank numbers on the frame, readable from the player's side. */
+function coordinates() {
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, PX = 114; // 114 px per square, 9 squares
+  canvas.width = canvas.height = PX * 9;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  mesh.position.y = -0.015;
+  const draw = (side: Color) => {
+    mesh.rotation.set(-Math.PI / 2, 0, side === 'w' ? 0 : Math.PI);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = 'rgba(255,235,215,.75)';
+    g.font = `600 ${PX * 0.3}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (let i = 0; i < 8; i++) {
+      const n = side === 'w' ? i : 7 - i;
+      g.fillText(String.fromCharCode(97 + n), PX * (i + 1), PX * 8.75);
+      g.fillText(String(8 - n), PX * 0.25, PX * (i + 1));
+    }
+    map.needsUpdate = true;
+  };
+  draw('w');
+  return { mesh, draw, dispose() { map.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); } };
+}
+
 /** The 3D stage. It owns every piece: animations borrow them, and it always snaps to `#fen` when they finish. */
 export class Board3D implements BoardView {
   readonly el = document.createElement('div');
@@ -92,6 +119,10 @@ export class Board3D implements BoardView {
   #clip: ReturnType<typeof sequence> | null = null;
   #temps: THREE.Object3D[] = [];
   #owned = new Set<THREE.Object3D>();
+  /** Pieces the running animation controls. Any other piece may be picked up meanwhile. */
+  #acting = new Set<THREE.Object3D>();
+  #dragged: THREE.Object3D | null = null;
+  #coords = coordinates();
   #extras: THREE.Group[] = []; // promoted pieces not yet on the map
   /** The beaten king: stays down once its scene has finished, until the position changes. */
   #doomed: THREE.Object3D | null = null;
@@ -153,7 +184,7 @@ export class Board3D implements BoardView {
     Object.assign(this.#key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 25 });
     this.#key.shadow.bias = -0.0004;
     this.#key.shadow.normalBias = 0.02;
-    this.#scene.add(frame, this.#key, ...this.#rims, this.#arena.group, this.#marks);
+    this.#scene.add(frame, this.#key, ...this.#rims, this.#arena.group, this.#coords.mesh, this.#marks);
 
     this.#fx = new FxSystem({ scene: this.#scene, settings: () => ({ sound: settings.sound, volume: settings.volume, haptics: settings.haptics, level: settings.anim === 'full' ? 'full' : 'fast' }) });
     this.#aimRims();
@@ -179,6 +210,7 @@ export class Board3D implements BoardView {
     this.#rims[1]!.color.set(0x8fb4ff);
     this.#arena.tint(b.bg, b.glow);
     this.#factory.setTheme(settings.pieces);
+    this.#coords.mesh.visible = settings.coords;
     this.#ratio = Math.min(devicePixelRatio, settings.quality === 'low' ? 1 : 2);
     this.#shadows(settings.quality === 'low' ? 1024 : 2048);
     this.#resize();
@@ -264,6 +296,7 @@ export class Board3D implements BoardView {
     this.#temps = [];
     for (const p of this.#owned) this.#factory.restore(p);
     this.#owned.clear();
+    this.#acting.clear();
     const old = this.#pieces, spare = new Map<string, THREE.Group[]>(), want = [...placement(this.#fen)];
     this.#pieces = new Map();
     const key = (g: THREE.Group) => g.userData.color + g.userData.type;
@@ -277,7 +310,7 @@ export class Board3D implements BoardView {
       let g = this.#pieces.get(s);
       if (!g) this.#pieces.set(s, (g = spare.get(c + t)?.pop() ?? this.#factory.make(t, c)));
       this.#scene.add(g);
-      if (g !== this.#fallen) {
+      if (g !== this.#fallen && g !== this.#dragged) {
         g.position.copy(squarePos(s));
         g.rotation.set(0, homeYaw(t, c), 0);
         g.scale.setScalar(1);
@@ -324,6 +357,8 @@ export class Board3D implements BoardView {
         return out;
       },
     };
+    for (const p of [mover, victim, rook, king]) if (p) this.#acting.add(p);
+    if (this.#dragged && this.#acting.has(this.#dragged)) { this.#dragged.position.y = 0; this.#dragged = null; mover.position.copy(ctx.from); if (victim) victim.position.copy(ctx.victimPos!); if (rook) rook.position.copy(ctx.rookFrom!); if (king) king.position.copy(squarePos(ev.checkedKing!)); }
     const main = ev.castle ? castle : ev.captured ? ((ev.captured.enPassant && enPassant) || captures[ev.piece]) : gaits[ev.piece];
     const parts: (() => Clip)[] = [() => main(ctx)];
     if (promoted) parts.push(() => { mover.position.copy(ctx.to); if (victim) victim.visible = false; return promote(ctx); });
@@ -357,7 +392,7 @@ export class Board3D implements BoardView {
     this.#run([() => gameOver({ winner, kings: { w, b }, fx: this.#fx })]);
   }
 
-  setOrientation(c: Color) { this.#orientation = c; this.#aimRims(); this.#resize(); }
+  setOrientation(c: Color) { this.#orientation = c; this.#coords.draw(c); this.#aimRims(); this.#resize(); }
   /** Edge lights always sit behind the far side, so silhouettes stay readable for both players. */
   #aimRims() { for (const l of this.#rims) l.position.z = this.#orientation === 'w' ? -8 : 8; }
 
@@ -405,10 +440,16 @@ export class Board3D implements BoardView {
     return p && squareOf(p.x, p.z);
   }
   drag(from: Square | null, x = 0, y = 0) {
-    if (this.#clip) return;
-    if (!from) return this.#settle();
+    if (!from) {
+      const g = this.#dragged;
+      this.#dragged = null;
+      if (g && !this.#acting.has(g)) for (const [s, p] of this.#pieces) if (p === g) g.position.copy(squarePos(s));
+      return;
+    }
     const g = this.#pieces.get(from), p = this.#ray(x, y).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0)), new THREE.Vector3());
-    if (g && p) g.position.set(THREE.MathUtils.clamp(p.x, -4.5, 4.5), 0.25, THREE.MathUtils.clamp(p.z, -4.5, 4.5));
+    if (!g || !p || this.#acting.has(g)) return;
+    this.#dragged = g;
+    g.position.set(THREE.MathUtils.clamp(p.x, -4.5, 4.5), 0.25, THREE.MathUtils.clamp(p.z, -4.5, 4.5));
   }
 
   dispose() {
@@ -418,6 +459,7 @@ export class Board3D implements BoardView {
     this.#fx.dispose();
     this.#factory.dispose();
     this.#arena.dispose();
+    this.#coords.dispose();
     this.#renderer.dispose();
     this.#renderer.forceContextLoss();
     this.el.remove();
