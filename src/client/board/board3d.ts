@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { Color, MoveEvent, PieceSymbol, Square } from '../../shared/protocol.ts';
+import { Chess } from 'chess.js';
+import type { Color, MoveEvent, MoveInput, PieceSymbol, Square } from '../../shared/protocol.ts';
+import { applyMove } from '../../shared/rules.ts';
 import { captures } from '../anim/captures.ts';
 import { warmCaptures } from '../anim/captures.ts';
 import { check, checkmate, gameOver } from '../anim/finale.ts';
@@ -127,6 +129,7 @@ export class Board3D implements BoardView {
   /** The beaten king: stays down once its scene has finished, until the position changes. */
   #doomed: THREE.Object3D | null = null;
   #fallen: THREE.Object3D | null = null;
+  #warming = false;
   #fx: FxSystem;
   #orientation: Color = 'w';
   #marks = new THREE.Group();
@@ -146,8 +149,30 @@ export class Board3D implements BoardView {
     const b = new Board3D();
     await b.#factory.load();
     if (b.#fen) b.setPosition(b.#fen);
+    b.#warm();
     void warmCaptures(b.#renderer, b.#scene, b.#camera, (['p', 'n', 'b', 'r', 'q'] as const).map((t) => b.#factory.make(t, 'w')));
     return b;
+  }
+
+  /** Compiles the shaders of the rarer scenes now, so a first checkmate or promotion does not stutter. */
+  #warm() {
+    if (settings.anim === 'off') return;
+    const fen = this.#fen;
+    this.#warming = true;
+    for (const [start, m] of [
+      ['6k1/P4ppp/8/8/8/8/8/4K2R w K - 0 1', { from: 'a7', to: 'a8', promotion: 'q' }], // promotion and mate
+      ['6k1/8/8/8/8/8/8/4K2R w K - 0 1', { from: 'e1', to: 'g1' }],
+      ['4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', { from: 'e5', to: 'd6' }],
+    ] as [string, MoveInput][]) {
+      this.setPosition(start);
+      this.playMove(applyMove(new Chess(start), m)!);
+      for (let i = 0; this.#clip && i < 80; i++) {
+        this.step(0.1);
+        if (i % 3 === 0) this.#renderer.compile(this.#scene, this.#camera);
+      }
+    }
+    this.setPosition(fen || '8/8/8/8/8/8/8/8 w - - 0 1');
+    this.#warming = false;
   }
 
   private constructor() {
@@ -186,7 +211,7 @@ export class Board3D implements BoardView {
     this.#key.shadow.normalBias = 0.02;
     this.#scene.add(frame, this.#key, ...this.#rims, this.#arena.group, this.#coords.mesh, this.#marks);
 
-    this.#fx = new FxSystem({ scene: this.#scene, settings: () => ({ sound: settings.sound, volume: settings.volume, haptics: settings.haptics, level: settings.anim === 'full' ? 'full' : 'fast' }) });
+    this.#fx = new FxSystem({ scene: this.#scene, settings: () => ({ sound: settings.sound && !this.#warming, volume: settings.volume, haptics: settings.haptics && !this.#warming, level: settings.anim === 'full' ? 'full' : 'fast' }) });
     this.#aimRims();
     this.#applySettings();
     this.#off.push(onSettings(() => this.#applySettings()));
@@ -287,14 +312,14 @@ export class Board3D implements BoardView {
   #settle() {
     for (const o of this.#temps) {
       o.removeFromParent();
-      o.traverse((c) => {
+      if (!this.#warming) o.traverse((c) => {
         if (!(c instanceof THREE.Mesh || c instanceof THREE.Points || c instanceof THREE.Line)) return;
         c.geometry.dispose();
         for (const m of [c.material].flat()) m.dispose();
       });
     }
     this.#temps = [];
-    for (const p of this.#owned) this.#factory.restore(p);
+    for (const p of this.#owned) this.#factory.restore(p, this.#warming);
     this.#owned.clear();
     this.#acting.clear();
     const old = this.#pieces, spare = new Map<string, THREE.Group[]>(), want = [...placement(this.#fen)];

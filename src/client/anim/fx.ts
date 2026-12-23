@@ -211,7 +211,7 @@ export class FxSystem implements Fx {
     this.timeScale = Math.min(this.timeScale, this.#slow.scale);
   }
 
-  sound(name: SoundName, o?: { volume?: number; rate?: number }) { playSound(name, o); }
+  sound(name: SoundName, o?: { volume?: number; rate?: number }) { if (this.#host.settings().sound) playSound(name, o); }
 
   haptic(pattern: number | number[]) {
     if (!this.#host.settings().haptics || typeof navigator === 'undefined' || !navigator.vibrate) return;

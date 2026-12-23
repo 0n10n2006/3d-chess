@@ -81,12 +81,12 @@ export class PieceFactory {
     g.rotation.y = homeYaw(type, color);
     return g;
   }
-  /** Undo ctx.own(). */
-  restore(piece: THREE.Object3D) {
+  /** Undo ctx.own(). `keep` leaves the private materials alive, which keeps their shaders compiled. */
+  restore(piece: THREE.Object3D, keep = false) {
     const mats = this.#mats[piece.userData.color as Color];
     piece.traverse((o) => {
       if (!(o instanceof THREE.Mesh) || !(o.name in mats) || o.material === mats[o.name as Slot]) return;
-      (o.material as THREE.Material).dispose();
+      if (!keep) (o.material as THREE.Material).dispose();
       o.material = mats[o.name as Slot];
     });
   }
