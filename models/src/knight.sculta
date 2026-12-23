@@ -1,0 +1,46 @@
+# Knight: war-horse head and arched neck. 1 unit = 1 square, muzzle toward +Y, Z-up.
+# Helpers start with "_"; the exported slots are body, trim, accent, felt.
+
+# Oval ring: half-width w, reach u toward -y and v toward +y; k squares the sides off.
+def ring(w,u,v,k=0.25)=[(w*cos(i*pi/14)*(1+k*sin(i*pi/14)*sin(i*pi/14)), (v-u)/2+(u+v)/2*sin(i*pi/14)) for i in range(28)]
+# Head parts are built along local +z (poll to muzzle), forehead toward -y, then placed.
+def place(m)=m | rot(-130,0,0) | move(0,-0.04,0.80)
+# One lock of mane: rooted at (0,y,z) on the crest, falls h down side s and flicks back at the tip.
+def oval(x,y,a,b)=[(x+a*cos(i*pi/6), y+b*sin(i*pi/6)) for i in range(12)]
+_fall = [(0,0.07,1.05,-1.0),(0.12,0.34,1.07,-0.6),(0.26,0.66,1.03,-0.22),(0.42,0.90,0.92,0.07),(0.58,1.0,0.76,0.17),(0.74,0.98,0.56,0.22),(0.87,0.80,0.34,0.48),(0.96,0.50,0.17,0.85),(1,0.18,0.1,1.1)]
+def lock(s,y,z,h,r)=loft([(z-h*(1-t), oval(s*0.085*o, y+0.045*b, r*0.75*f, r*f)) for (t,f,o,b) in _fall])
+
+_foot = revolve([(0,0.02),(0.313,0.02),(0.33,0.035),(0.33,0.07),(0.313,0.09),(0.272,0.105),(0.259,0.142),(0.243,0.172),(0.215,0.205),(0.20,0.25),(0,0.25)],segs=48)
+_neck = loft([(0.20,ring(0.19,0.20,0.20)),(0.255,ring(0.185,0.198,0.20)),(0.275,ring(0.166,0.183,0.195)),(0.295,ring(0.150,0.173,0.190)),(0.32,ring(0.132,0.166,0.186)),(0.38,ring(0.117,0.175,0.174)),(0.44,ring(0.105,0.186,0.150)),(0.50,ring(0.096,0.196,0.118)),(0.56,ring(0.090,0.202,0.086)),(0.62,ring(0.085,0.202,0.06)),(0.68,ring(0.08,0.193,0.042)),(0.74,ring(0.073,0.172,0.03)),(0.79,ring(0.063,0.142,0.02)),(0.83,ring(0.047,0.107,0.005)),(0.86,ring(0.02,0.07,-0.02))])
+
+# g grows the skull outward, which gives the bridle straps a surface to lie on.
+_sections = [(-0.05,0.045,0.03,0.05),(-0.02,0.066,0.055,0.08),(0.03,0.084,0.072,0.125),(0.08,0.093,0.076,0.148),(0.13,0.092,0.072,0.15),(0.18,0.08,0.063,0.125),(0.23,0.066,0.053,0.093),(0.28,0.056,0.047,0.074),(0.33,0.055,0.047,0.07),(0.37,0.059,0.05,0.072),(0.405,0.056,0.045,0.065),(0.425,0.043,0.032,0.05),(0.435,0.022,0.015,0.028)]
+def skull(g)=loft([(z,ring(w+g,u+g,v+g)) for (z,w,u,v) in _sections])
+def cheeks(g)=add([sphere(1,segs=20) | scale(0.034+g,0.092+g,0.098+g) | move(s*0.068,0.057,0.098) for s in [-1,1]])
+_skull = skull(0)
+_cheek = cheeks(0)
+_brow = add([sphere(1,segs=16) | scale(0.036,0.024,0.066) | rot(8,0,0) | move(s*0.050,-0.040,0.122) for s in [-1,1]])
+_socket = add([sphere(1,segs=12) | scale(0.016,0.022,0.034) | move(s*0.099,-0.017,0.135) for s in [-1,1]])
+_flare = add([sphere(1,segs=14) | scale(0.032,0.034,0.050) | rot(-20,0,0) | move(s*0.034,-0.008,0.376) for s in [-1,1]])
+_chin = sphere(1,segs=12) | scale(0.036,0.026,0.032) | move(0,0.052,0.385)
+_nostril = add([sphere(1,segs=14) | scale(0.014,0.011,0.021) | rot(-25,0,0) | move(s*0.066,-0.013,0.388) for s in [-1,1]])
+_mouth = box(0.2,0.007,0.12) | cut(box(0.07,0.05,0.10) | move(0,0,-0.02)) | rot(-6,0,0) | move(0,0.032,0.405)
+_ear = add([loft([(0,ring(0.022,0.02,0.02)),(0.04,ring(0.035,0.027,0.025)),(0.08,ring(0.030,0.023,0.021)),(0.115,ring(0.017,0.014,0.012)),(0.145,ring(0.003,0.003,0.003))]) | cut(sphere(1,segs=14) | scale(0.018,0.016,0.05) | move(0,0.022,0.055)) | scale(1.2,1.2,1.15) | rot(-6,s*21,s*-20) | move(s*0.052,-0.045,0.827) for s in [-1,1]])
+
+_roots = [(-0.10,0.83),(-0.15,0.765),(-0.18,0.69),(-0.192,0.61),(-0.195,0.53),(-0.19,0.45)]
+def side(s)=add([lock(s,y,z,0.20,0.048) for (y,z) in _roots])
+# A looser middle row rides over the gap between the two sides, swaying left and right.
+_middle = add([lock(s,y,z,0.17,0.036) for (s,y,z) in [(0.2,-0.085,0.875),(-0.35,-0.150,0.82),(0.35,-0.195,0.745),(-0.35,-0.217,0.665),(0.35,-0.225,0.585),(-0.3,-0.222,0.505),(0.2,-0.213,0.43)]])
+_mane = side(-1) | add(side(1)) | add(_middle)
+_forelock = loft([(-0.06,oval(0,-0.005,0.012,0.012)),(-0.035,oval(0,-0.040,0.028,0.026)),(-0.005,oval(0,-0.066,0.033,0.026)),(0.05,oval(0.004,-0.078,0.028,0.02)),(0.10,oval(0.008,-0.080,0.017,0.013)),(0.14,oval(0.004,-0.076,0.003,0.003))])
+
+_head = _skull | add(_cheek) | add(_brow) | add(_flare) | add(_chin) | cut(_socket) | cut(_nostril) | cut(_mouth) | add(_forelock)
+_bridle = skull(0.007) | add(cheeks(0.007)) | intersect(add([box(0.4,0.4,0.022) | move(0,0,0.282), box(0.4,0.018,0.28) | move(0,0.036,0.142), box(0.4,0.13,0.018) | move(0,-0.025,0.05)]))
+_rosette = add([sphere(1,segs=10) | scale(0.012,0.017,0.017) | move(s*q,0.036,z) for (s,q,z) in [(-1,0.088,0.05),(1,0.088,0.05),(-1,0.061,0.282),(1,0.061,0.282)]])
+body = _foot | add(_neck) | add(place(_head)) | add(_ear) | add(_mane) | mat("body",color=(0.85,0.8,0.7),metallic=0,roughness=0.35) | smooth(angle=50)
+# Pawn collar and foot ring, scaled. Profiles end on their first point to stay hollow.
+_collar = revolve([(0.15,0.254),(0.178,0.208),(0.215,0.208),(0.233,0.217),(0.24,0.231),(0.233,0.245),(0.215,0.254),(0.15,0.254)],segs=48)
+_ring = revolve([(0.249,0.102),(0.286,0.104),(0.277,0.127),(0.249,0.134),(0.249,0.102)],segs=48)
+trim = _collar | add(_ring) | add(place(_bridle | add(_rosette))) | mat("trim",color=(0.9,0.65,0.25),metallic=1,roughness=0.25) | smooth(angle=85)
+accent = place(add([sphere(1,segs=16) | scale(0.017,0.019,0.025) | move(s*0.085,-0.017,0.135) for s in [-1,1]])) | mat("accent",color=(0.2,0.7,1),metallic=0,roughness=0.15,emissive=(0.1,0.5,0.9)) | smooth(angle=40)
+felt = cyl(0.307,0.02,segs=48,z0=0) | mat("felt",color=(0.08,0.2,0.12),metallic=0,roughness=1)

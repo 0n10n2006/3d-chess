@@ -9,7 +9,7 @@ import { castle, enPassant, promote } from '../anim/specials.ts';
 import type { AnimCtx, Clip } from '../anim/types.ts';
 import { sequence } from '../anim/util.ts';
 import { onSettings, settings, type Settings } from '../settings.ts';
-import { PieceFactory } from './pieces.ts';
+import { homeYaw, PieceFactory } from './pieces.ts';
 import type { BoardView, Marks } from './view.ts';
 
 export const squarePos = (s: Square) => new THREE.Vector3(s.charCodeAt(0) - 97 - 3.5, 0, 4.5 - Number(s[1]));
@@ -36,6 +36,49 @@ const BOARDS: Record<Settings['board'], { light: number; dark: number; frame: nu
   emerald: { light: 0xe6e6cf, dark: 0x4d7d4a, frame: 0x22382a, bg: 0x09110c, glow: 0x9dff8a, rough: 0.5, metal: 0 },
 };
 
+/** The surroundings: a dark floor lit from under the board, and a few drifting embers. Two draw calls. */
+function arena() {
+  const group = new THREE.Group(), N = 90;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(34, 48), new THREE.ShaderMaterial({
+    uniforms: { bg: { value: new THREE.Color() }, glow: { value: new THREE.Color() } },
+    vertexShader: 'varying vec2 p; void main(){ p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec2 p; uniform vec3 bg; uniform vec3 glow;
+      void main(){
+        float r = length(p), slab = max(abs(p.x), abs(p.y)) - 4.5;
+        float under = exp(-max(slab, 0.) * 1.1) * .5 + exp(-r * .16) * .12;
+        float inlay = smoothstep(.05, .0, abs(r - 8.2)) * .22 + smoothstep(.03, .0, abs(r - 8.6)) * .12;
+        gl_FragColor = vec4(bg + glow * (under + inlay) * .38, 1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.53;
+  const pos = new Float32Array(N * 3).map((_, i) => (i % 3 === 1 ? Math.random() * 5 - 0.5 : (Math.random() - 0.5) * 18));
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const embers = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.035, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  embers.frustumCulled = false;
+  group.add(floor, embers);
+  let t = 0;
+  return {
+    group,
+    tint(bg: number, glow: number) {
+      floor.material.uniforms.bg!.value.set(bg);
+      floor.material.uniforms.glow!.value.set(glow);
+      embers.material.color.set(glow);
+    },
+    update(dt: number) {
+      t += dt;
+      for (let i = 0; i < N; i++) {
+        pos[i * 3]! += Math.sin(t * 0.6 + i) * dt * 0.08;
+        pos[i * 3 + 1]! += dt * (0.08 + (i % 7) * 0.02);
+        if (pos[i * 3 + 1]! > 4.5) pos[i * 3 + 1] = -0.5;
+      }
+      geo.attributes.position!.needsUpdate = true;
+    },
+    dispose() { floor.geometry.dispose(); floor.material.dispose(); geo.dispose(); embers.material.dispose(); },
+  };
+}
+
 /** The 3D stage. It owns every piece: animations borrow them, and it always snaps to `#fen` when they finish. */
 export class Board3D implements BoardView {
   readonly el = document.createElement('div');
@@ -53,8 +96,9 @@ export class Board3D implements BoardView {
   #orientation: Color = 'w';
   #marks = new THREE.Group();
   #squares: Record<'light' | 'dark' | 'frame', THREE.MeshStandardMaterial>;
-  #key = new THREE.DirectionalLight(0xfff1de, 2.6);
-  #rim = new THREE.PointLight(0xffffff, 45, 30);
+  #key = new THREE.DirectionalLight(0xfff1de, 2.2);
+  #rims = [-1, 1].map((x) => { const l = new THREE.DirectionalLight(0xffffff, 1.5); l.position.set(x * 7, 5, 0); return l; });
+  #arena = arena();
   #basePos = new THREE.Vector3();
   #raf = 0;
   #last = 0;
@@ -104,10 +148,10 @@ export class Board3D implements BoardView {
     Object.assign(this.#key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 25 });
     this.#key.shadow.bias = -0.0004;
     this.#key.shadow.normalBias = 0.02;
-    this.#rim.position.set(7, 6, -9);
-    this.#scene.add(frame, this.#key, this.#rim, this.#marks);
+    this.#scene.add(frame, this.#key, ...this.#rims, this.#arena.group, this.#marks);
 
     this.#fx = new FxSystem({ scene: this.#scene, settings: () => ({ sound: settings.sound, volume: settings.volume, haptics: settings.haptics, level: settings.anim === 'full' ? 'full' : 'fast' }) });
+    this.#aimRims();
     this.#applySettings();
     this.#off.push(onSettings(() => this.#applySettings()));
     const ro = new ResizeObserver(() => this.#resize());
@@ -126,7 +170,9 @@ export class Board3D implements BoardView {
     for (const k of ['light', 'dark', 'frame'] as const) this.#squares[k].setValues({ color: b[k], roughness: b.rough, metalness: b.metal });
     this.#scene.background = new THREE.Color(b.bg);
     this.#scene.fog = new THREE.Fog(b.bg, 18, 45);
-    this.#rim.color.set(b.glow);
+    this.#rims[0]!.color.set(b.glow);
+    this.#rims[1]!.color.set(0x8fb4ff);
+    this.#arena.tint(b.bg, b.glow);
     this.#factory.setTheme(settings.pieces);
     this.#ratio = Math.min(devicePixelRatio, settings.quality === 'low' ? 1 : 2);
     this.#shadows(settings.quality === 'low' ? 1024 : 2048);
@@ -182,6 +228,7 @@ export class Board3D implements BoardView {
       if (this.#clip.done()) { this.#clip = null; this.#settle(); }
     }
     this.#fx.update(dt);
+    this.#arena.update(dt);
     const c = this.#fx.camera;
     this.#camera.position.copy(this.#basePos);
     if (c.orbit) this.#camera.position.applyAxisAngle(THREE.Object3D.DEFAULT_UP, c.orbit);
@@ -225,7 +272,7 @@ export class Board3D implements BoardView {
       if (!g) this.#pieces.set(s, (g = spare.get(c + t)?.pop() ?? this.#factory.make(t, c)));
       this.#scene.add(g);
       g.position.copy(squarePos(s));
-      g.rotation.set(0, c === 'b' ? Math.PI : 0, 0);
+      g.rotation.set(0, homeYaw(t, c), 0);
       g.scale.setScalar(1);
       g.visible = true;
       for (const m of g.children) { m.position.setScalar(0); m.rotation.set(0, 0, 0); m.scale.setScalar(1); m.visible = true; }
@@ -298,7 +345,9 @@ export class Board3D implements BoardView {
     this.#run([() => gameOver({ winner, kings: { w, b }, fx: this.#fx })]);
   }
 
-  setOrientation(c: Color) { this.#orientation = c; this.#resize(); }
+  setOrientation(c: Color) { this.#orientation = c; this.#aimRims(); this.#resize(); }
+  /** Edge lights always sit behind the far side, so silhouettes stay readable for both players. */
+  #aimRims() { for (const l of this.#rims) l.position.z = this.#orientation === 'w' ? -8 : 8; }
 
   setMarks(m: Marks) {
     this.#marks.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); } });
@@ -356,6 +405,7 @@ export class Board3D implements BoardView {
     this.#clip?.end?.();
     this.#fx.dispose();
     this.#factory.dispose();
+    this.#arena.dispose();
     this.#renderer.dispose();
     this.#renderer.forceContextLoss();
     this.el.remove();

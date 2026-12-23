@@ -29,6 +29,8 @@ export const PIECE_THEMES: Record<Settings['pieces'], Record<Color, Record<Slot,
 };
 
 type Proto = { slot: Slot; geometry: THREE.BufferGeometry }[];
+/** Resting yaw. Black faces White; knights turn a little so you see a horse, not the back of a mane. */
+export const homeYaw = (type: PieceSymbol, color: Color) => (color === 'b' ? Math.PI : 0) + (type === 'n' ? 0.75 : 0);
 /** Loads each model once. A model that is missing or broken becomes a simple stand-in, never an error. */
 export class PieceFactory {
   #protos = {} as Record<PieceSymbol, Proto>;
@@ -65,17 +67,18 @@ export class PieceFactory {
     for (const c of ['w', 'b'] as const) for (const [slot, look] of Object.entries(PIECE_THEMES[theme][c]))
       this.#mats[c][slot as Slot].setValues({ emissive: 0x000000, emissiveIntensity: 1, ...look });
   }
-  /** Front of a piece is -Z, so White needs no turn and Black turns half a circle. */
+  /** The front of every model is -Z. */
   make(type: PieceSymbol, color: Color): THREE.Group {
     const g = new THREE.Group();
     g.userData = { type, color, height: HEIGHT[type] };
     for (const { slot, geometry } of this.#protos[type]) {
       const m = new THREE.Mesh(geometry, this.#mats[color][slot]);
       m.name = slot;
-      m.castShadow = m.receiveShadow = true;
+      m.castShadow = slot === 'body' || slot === 'trim';
+      m.receiveShadow = slot !== 'felt';
       g.add(m);
     }
-    g.rotation.y = color === 'b' ? Math.PI : 0;
+    g.rotation.y = homeYaw(type, color);
     return g;
   }
   /** Undo ctx.own(). */
