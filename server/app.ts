@@ -21,6 +21,10 @@ export interface Options {
   /** Message rate limits: burst size and refill per second. */
   rate?: { size: number; perSec: number };
   connsPerIp?: number;
+  /** Serve pages but refuse players until start() is called. */
+  standby?: boolean;
+  /** Runs when a player is refused for that reason. */
+  onKnock?: () => void;
 }
 
 const MAX_LAG = 250, LOBBY_MS = 500, INVITE_MS = 30 * 60_000, KEEP_GAME_MS = 10 * 60_000, KEEP_USER_MS = 3_600_000;
@@ -515,7 +519,8 @@ export async function createApp(opts: Options) {
     if (req.url?.split('?')[0] !== '/ws') return refuse('404 Not Found');
     if (!sameOrigin(req)) return refuse('403 Forbidden');
     const ip = clientIp(req);
-    if (closing || conns.size >= MAX_CONNS) return refuse('503 Service Unavailable');
+    if (!started) opts.onKnock?.();
+    if (!started || closing || conns.size >= MAX_CONNS) return refuse('503 Service Unavailable');
     if (ip && (perIp.get(ip) ?? 0) >= (opts.connsPerIp ?? 200)) return refuse('429 Too Many Requests');
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req, ip));
   });
@@ -537,21 +542,28 @@ export async function createApp(opts: Options) {
     cancelSweep = time.after(60_000, sweep);
   };
 
-  for (const g of await store.liveGames()) {
-    try {
-      const people = await Promise.all([g.white.id, g.black.id].map((id) => store.player({ id })));
-      const users = people.filter((p) => p !== null).map(addUser);
-      const r = addRoom(Game.restore(host, time.now(), g));
-      for (const u of users) u.game = g.id;
-      settle(r);
-    } catch (e) {
-      rooms.delete(g.id);
-      console.error(`could not restore game ${g.id}:`, errorText(e));
+  /** Loads the unfinished games and lets players in. Only one server may do this at a time: see turn.ts. */
+  let started = false;
+  const start = async () => {
+    for (const g of await store.liveGames()) {
+      try {
+        const people = await Promise.all([g.white.id, g.black.id].map((id) => store.player({ id })));
+        const users = people.filter((p) => p !== null).map(addUser);
+        const r = addRoom(Game.restore(host, time.now(), g));
+        for (const u of users) u.game = g.id;
+        settle(r);
+      } catch (e) {
+        rooms.delete(g.id);
+        console.error(`could not restore game ${g.id}:`, errorText(e));
+      }
     }
-  }
-  sweep();
+    sweep();
+    started = true;
+  };
+  if (!opts.standby) await start();
 
   return {
+    start,
     listen: (port: number, hostName = '0.0.0.0') => new Promise<number>((ok, no) => {
       http.once('error', no);
       http.listen(port, hostName, () => ok((http.address() as AddressInfo).port));

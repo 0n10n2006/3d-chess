@@ -62,7 +62,7 @@ export function mountLobby(root: HTMLElement): () => void {
   const section = (title: string, box: HTMLElement, empty: string, extra?: HTMLElement) => h('section', {}, h('h2', {}, title, extra), box, h('p', { class: 'empty' }, empty));
 
   root.append(
-    h('header', { class: 'mast' }, h('h1', {}, '3D Chess'), me, iconButton('gear', 'Settings', openSettings)),
+    h('header', { class: 'mast' }, h('h1', {}, 'Dramatic Chess'), me, iconButton('gear', 'Settings', openSettings)),
     resume,
     demo.el,
     h('div', { class: 'play' },
@@ -72,8 +72,8 @@ export function mountLobby(root: HTMLElement): () => void {
         h('nav', { class: 'more-ways', 'aria-label': 'More' }, h('button', { class: 'link', type: 'button', onclick: () => setup('open') }, 'Create open game'), h('a', { class: 'link', href: '#/puzzles' }, 'Puzzles'), h('a', { class: 'link', href: '#/review' }, 'Analysis board'))),
     h('div', { class: 'lists' },
         section('Open games', seeks, 'Nobody is waiting. Create a game and be the first.', count),
-        section('Watch live', games, 'No games are being played right now.'),
-        section('Your games', past, 'Games you finish are kept here to review.')),
+        section('Watch live', games, 'No games are being played right now'),
+        section('Your games', past, 'Games you finish are kept here to review')),
     waiting);
 
   const showMe = () => me.replaceChildren(h('span', {}, net.me?.name ?? 'Connecting'), h('b', {}, net.me ? String(net.me.rating) : ''), icon('edit'));

@@ -1,4 +1,4 @@
-# 3D Chess
+# Dramatic Chess
 
 Dramatic, animated 3D chess in the browser. No login: open it, get a guest name, play, join or watch.
 

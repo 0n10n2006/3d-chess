@@ -88,7 +88,7 @@ export async function copy(text: string, what: string) {
 }
 export async function share(url: string) {
   if (!navigator.share) return copy(url, 'Link');
-  try { await navigator.share({ title: '3D Chess', url }); } catch (e) { if ((e as Error).name !== 'AbortError') await copy(url, 'Link'); }
+  try { await navigator.share({ title: 'Dramatic Chess', url }); } catch (e) { if ((e as Error).name !== 'AbortError') await copy(url, 'Link'); }
 }
 /** Updates a list in place: an element survives while its signature is unchanged, so a tap or focus is never lost. */
 export function keyed<T>(box: HTMLElement, items: T[], id: (t: T) => string, sig: (t: T) => string, render: (t: T) => HTMLElement) {

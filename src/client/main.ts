@@ -60,7 +60,7 @@ function review(root: HTMLElement, id: string): Dispose {
   let gone = false, inner: Dispose | undefined;
   const open = (g: ReviewGame | null) => {
     if (gone) return;
-    if (!g) return message(root, 'That game is still being played, or does not exist.');
+    if (!g) return message(root, 'That game is still being played, or does not exist');
     import('./review/index.ts').then((m) => { if (!gone) inner = m.mountReview(body, g); }, () => message(root, 'The review page did not load. Check your connection.'));
   };
   const stop = id ? findGame(id, open) : (open({ white: nobody('White'), black: nobody('Black'), moves: [] }), () => {});

@@ -87,9 +87,9 @@ export function mountPuzzles(el: HTMLElement): () => void {
     stage.setOrientation(mine);
     interaction.setOrientation(mine);
     const side = mine === 'w' ? 'White' : 'Black';
-    say.textContent = `You play ${side}.`;
+    say.textContent = `You play ${side}`;
     render();
-    after(700, () => { push(fromUci(moves[0]!)); state = 'yours'; say.textContent = `Find the best move for ${side}.`; render(); });
+    after(700, () => { push(fromUci(moves[0]!)); state = 'yours'; say.textContent = `Find the best move for ${side}`; render(); });
   }
   function count(outcome: 'solved' | 'hinted' | 'failed') {
     if (counted || !puzzle) return;
@@ -107,11 +107,11 @@ export function mountPuzzles(el: HTMLElement): () => void {
       if (ev.mate || events.length === moves.length) {
         count(usedHint ? 'hinted' : 'solved');
         state = 'done';
-        say.textContent = 'Solved.';
+        say.textContent = 'Solved';
         return render();
       }
       state = 'wait';
-      say.textContent = 'Right. Keep going.';
+      say.textContent = 'Right, keep going';
       render();
       return after(450, () => { push(fromUci(moves[events.length]!)); state = 'yours'; render(); });
     }
@@ -127,14 +127,14 @@ export function mountPuzzles(el: HTMLElement): () => void {
     const m = fromUci(moves[events.length]!);
     hints++;
     stage.annotate(hints > 1 ? m : null, m.from);
-    say.textContent = hints > 1 ? 'That is the move.' : 'Move the piece in the circle.';
+    say.textContent = hints > 1 ? 'That is the move' : 'Move the piece in the circle';
   }
   function reveal() {
     if (state !== 'yours') return;
     count('failed');
     state = 'wait';
     stage.annotate(null);
-    say.textContent = 'Here is the solution.';
+    say.textContent = 'Here is the solution';
     render();
     const step = () => {
       if (events.length >= moves.length) { state = 'done'; return render(); }

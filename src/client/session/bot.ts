@@ -115,7 +115,7 @@ class BotSession implements GameSession {
   now() { return this.#time.now(); }
   on(fn: (e: SessionEvent) => void) {
     this.#subs.add(fn);
-    if (!this.#g) queueMicrotask(() => fn({ t: 'error', message: 'This browser cannot run the computer player.' }));
+    if (!this.#g) queueMicrotask(() => fn({ t: 'error', message: 'This browser cannot run the computer player' }));
     return () => void this.#subs.delete(fn);
   }
   #emit(e: SessionEvent) { for (const f of [...this.#subs]) f(e); }
@@ -208,7 +208,7 @@ class BotSession implements GameSession {
     } catch (e) {
       if (isAbort(e) || mine.signal.aborted) return;
       this.#time.allow(0); // the player should not pay for our failure
-      this.#emit({ t: 'error', message: e instanceof EngineError ? e.message : 'The computer player ran into a problem.' });
+      this.#emit({ t: 'error', message: e instanceof EngineError ? e.message : 'The computer player ran into a problem' });
       if (e instanceof EngineError && !e.retry) return;
       setTimeout(() => { if (this.#think === mine) { this.#think = this.#running = null; this.#turn(); } }, 6000);
     }

@@ -20,7 +20,7 @@ const at = (p, sq) => p.evaluate((sq) => { // middle of the pixels where this sq
 }, sq);
 const board = (p, k) => p.evaluate((k) => document.querySelector('.board3d').board[k], k);
 const tap = async (p, sq, touch) => { const { x, y } = await at(p, sq); await (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)); };
-const grab = async (p, from, to) => { const a = await at(p, from), c = await at(p, to); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(c.x, c.y, { steps: 6 }); };
+const grab = async (p, from, to, spots) => { const [a, c] = spots ?? [await at(p, from), await at(p, to)]; await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(c.x, c.y, { steps: 6 }); };
 const ok = (s) => console.log('ok', engine, s);
 
 const w = await open(1366, 768, false), k = await open(390, 844, true);
@@ -34,9 +34,10 @@ for (const p of [w, k]) await p.locator('.game .stage:not(.loading)').waitFor();
 await tap(w, 'e2'); await tap(w, 'e4'); await both(1, 'e4'); ok('mouse tap-tap');
 await tap(k, 'd7', true); await tap(k, 'd5', true); await both(2, 'd5'); ok('touch tap-tap from Black\'s side');
 if (out) await k.screenshot({ path: `${out}/black-${engine}.png` });
+const spots = [await at(k, 'g8'), await at(k, 'f6')]; // finding squares is slow, and the capture will not wait
 await grab(w, 'e4', 'd5'); await w.mouse.up(); await both(3, 'exd5'); ok('mouse drag captures');
 assert.equal(await board(k, 'animating'), true);
-await grab(k, 'g8', 'f6');
+await grab(k, 'g8', 'f6', spots);
 assert.deepEqual([await board(k, 'animating'), (await board(k, 'lifted')).includes('g8')], [true, true]);
 await k.mouse.up(); await both(4, 'Nf6'); ok('another piece can be picked up and played during a capture');
 await tap(w, 'b1'); await tap(w, 'c3'); await both(5, 'Nc3');

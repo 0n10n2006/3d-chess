@@ -2,6 +2,7 @@ import path from 'node:path';
 import pg from 'pg';
 import { createApp } from './app.ts';
 import { errorText, MemoryStore, SqlStore, type Store } from './store.ts';
+import { Turn } from './turn.ts';
 
 const url = process.env.DATABASE_URL;
 let pool: pg.Pool | null = null, store: Store;
@@ -23,12 +24,23 @@ for (let tries = 1; ; tries++) {
   }
 }
 
-const app = await createApp({ store, dist: path.join(import.meta.dirname, '..', 'dist') });
-const port = await app.listen(Number(process.env.PORT || 8080));
-console.log(`Listening on ${port}`);
-
-for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, async () => {
+// Hosts start the new server before stopping the old one. Until it is our turn we serve pages and refuse players.
+let stopping = false;
+const stop = async () => {
+  if (stopping) return;
+  stopping = true;
   await app.close();
+  await turn?.release(); // after the games are saved, never before
   await pool?.end().catch(() => {});
   process.exit(0);
-});
+};
+const turn = url ? new Turn(() => new pg.Client({ connectionString: url, keepAlive: true, connectionTimeoutMillis: 5000 }), () => void stop()) : null;
+const app = await createApp({ store, dist: path.join(import.meta.dirname, '..', 'dist'), standby: !!turn, onKnock: () => turn?.ask() });
+for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void stop());
+const port = await app.listen(Number(process.env.PORT || 8080));
+console.log(`Listening on ${port}`);
+if (turn) {
+  await turn.take();
+  if (!stopping) await app.start();
+  console.log('Open for players');
+}

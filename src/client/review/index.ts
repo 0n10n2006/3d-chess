@@ -100,7 +100,7 @@ export function mountReview(el: HTMLElement, first: ReviewGame): () => void {
     nav.first.disabled = nav.prev.disabled = !cursor;
     nav.next.disabled = nav.last.disabled = cursor === line.length;
     const name = (p: ReviewGame['white']) => (p.rating ? `${p.name} (${p.rating})` : p.name);
-    title.textContent = own && !main.length ? 'Move the pieces to explore, or paste a game.' : `${name(game.white)} against ${name(game.black)}${r ? `. ${r.winner ? `${r.winner === 'w' ? 'White' : 'Black'} won ${reasonText(r)}` : r.reason === 'aborted' ? 'Aborted' : `Draw, ${reasonText(r)}`}` : game.score ? `. ${game.score}` : ''}`;
+    title.textContent = own && !main.length ? 'Move the pieces to explore, or paste a game' : `${name(game.white)} against ${name(game.black)}${r ? `. ${r.winner ? `${r.winner === 'w' ? 'White' : 'Black'} won ${reasonText(r)}` : r.reason === 'aborted' ? 'Aborted' : `Draw, ${reasonText(r)}`}` : game.score ? `. ${game.score}` : ''}`;
     renderMoves();
     renderGraph();
     renderSummary();
@@ -238,7 +238,7 @@ export function mountReview(el: HTMLElement, first: ReviewGame): () => void {
   // --- import ---
   function openImport() {
     const text = h('textarea', { class: 'rv-paste', rows: 8, 'aria-label': 'PGN or FEN', placeholder: '1. e4 e5 2. Nf3 …', spellcheck: 'false', autocapitalize: 'off' }), error = h('p', { class: 'rv-error', role: 'alert' });
-    const d: HTMLDialogElement = sheet('Paste a game', [h('p', {}, 'Paste a game in PGN, or a position in FEN.'), text, error, button('Open', () => {
+    const d: HTMLDialogElement = sheet('Paste a game', [h('p', {}, 'Paste a game in PGN, or a position in FEN'), text, error, button('Open', () => {
       let g: Pasted;
       try { g = importText(text.value); } catch (e) { error.textContent = (e as Error).message; text.focus(); return; }
       d.close();
