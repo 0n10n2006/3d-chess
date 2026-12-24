@@ -17,7 +17,7 @@ button { cursor: pointer; touch-action: manipulation; }
 button:disabled { opacity: .3; cursor: default; }
 h1, h2, p, ol, ul, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 ol, ul { list-style: none; }
-h1, h2 { font-family: var(--display); font-weight: 800; line-height: 1; }
+h1, h2 { font-family: var(--display); font-weight: 800; line-height: 1; text-wrap: balance; }
 b, strong { font-weight: 600; }
 small { color: var(--ash); font-size: 13px; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }

@@ -116,5 +116,11 @@ let bannerTimer = 0;
 const status = (on: boolean) => { clearTimeout(bannerTimer); if (on) offline.hidden = true; else bannerTimer = window.setTimeout(() => { offline.hidden = false; }, 700); };
 net.onStatus(status);
 status(false); // stays hidden if the first connection is quick
+// A tab left open across a deploy asks for files that no longer exist: load the new version instead, but never in a loop.
+addEventListener('vite:preloadError', () => {
+  try { if (sessionStorage.getItem('chess.retry')) return; sessionStorage.setItem('chess.retry', '1'); } catch { return; }
+  location.reload();
+});
+setTimeout(() => { try { sessionStorage.removeItem('chess.retry'); } catch { /* nothing was stored */ } }, 20_000);
 net.start();
 route();

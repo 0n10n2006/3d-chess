@@ -560,6 +560,7 @@ describe('static files', () => {
     expect(glb).toMatchObject({ body: 'glb', headers: { 'content-type': 'model/gltf-binary', 'cache-control': 'no-cache' } });
     expect((await get('/k.glb', { 'if-none-match': glb.headers.etag })).status).toBe(304);
     expect((await get('/missing.js')).status).toBe(404);
+    expect((await get('/missing.js')).headers['cache-control']).toBe('no-store'); // or a miss during a deploy sticks for hours
     expect((await get('/%')).status).toBe(400);
     for (const url of ['/../secret.txt', '/..%2fsecret.txt', '/..%5csecret.txt', '/%2e%2e/secret.txt', '/assets/../../secret.txt', '/.env', '//../secret.txt', '/index.html::$DATA', '/a%00.js']) {
       const r = await get(url);

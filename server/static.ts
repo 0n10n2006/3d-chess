@@ -41,7 +41,8 @@ export function staticHandler(dist: string) {
   }
 
   return async (req: IncomingMessage, res: ServerResponse) => {
-    const fail = (code: number, text: string) => res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }).end(text);
+    // Without no-store the CDN tells browsers to remember a miss for hours, and a miss is normal while a deploy swaps servers.
+    const fail = (code: number, text: string) => res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text);
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'Method not allowed');
     let url: string;
     try { url = decodeURIComponent(req.url!.split(/[?#]/)[0]!); } catch { return fail(400, 'Bad request'); }

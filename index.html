@@ -13,6 +13,17 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preload" href="/fonts/big-shoulders.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+// Never leave a blank page. A file missing in the middle of a deploy is there a moment later, so try again; otherwise say so.
+addEventListener('error', function (e) {
+  var t = e.target, app = document.getElementById('app'), tries = 9;
+  var file = t !== window && (t.tagName === 'SCRIPT' || t.rel === 'stylesheet');
+  if (!file && (t !== window || (app && app.innerText.trim()))) return;
+  try { tries = +sessionStorage.getItem('chess.retry') || 0; sessionStorage.setItem('chess.retry', tries + 1); } catch (x) { /* no storage: no retries */ }
+  if (file && tries < 5) return setTimeout(function () { location.reload(); }, 1000 + tries * 1500);
+  if (app) app.innerHTML = '<div style="max-width:26rem;margin:30vh auto 0;padding:0 24px;font:16px/1.5 system-ui,sans-serif"><p>The game did not start. Reload the page. If that does not help, update your browser or try another one.</p><button onclick="sessionStorage.removeItem(\'chess.retry\');location.reload()" style="font:inherit;padding:12px 20px">Reload</button></div>';
+}, true);
+</script>
 <style>html{background:#241c29;color:#f3ece0}</style>
 </head>
 <body>
