@@ -47,8 +47,8 @@
 .rv-summary .acc td { font: 800 24px/1.1 var(--display); }
 .rv-run { display: flex; align-items: center; gap: 12px; }
 .rv-run progress { flex: 1; min-width: 60px; accent-color: var(--gold); }
-.rv-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.rv-tools .btn { flex: 1; padding: 0 12px; }
+.rv-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rv-tools .btn { padding: 0 4px; font-size: 14px; }
 .rv-paste { width: 100%; padding: 12px 12px; border: 1px solid var(--ridge); border-radius: 8px; background: var(--pit); color: inherit; font: 16px/1.4 ui-monospace, Consolas, monospace; resize: vertical; }
 .rv-error { color: #ff9c8a; font-weight: 600; }
 .rv-error:empty { display: none; }

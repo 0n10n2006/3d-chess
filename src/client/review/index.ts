@@ -43,7 +43,7 @@ export function mountReview(el: HTMLElement, first: ReviewGame): () => void {
     h('div', { class: 'rv-side' }, controls,
       h('section', { class: 'rv-info', 'aria-label': 'Engine' }, h('div', { class: 'rv-line' }, score, pv, engineBtn), verdict),
       graph, title, list, summary,
-      h('div', { class: 'rv-tools' }, button('Paste a game', openImport, '', 'edit'), button('Copy PGN', () => void copy(toPgn({ ...game, moves: path(), ...(inSide && { result: undefined, score: undefined }) }), 'PGN'), '', 'copy'), button('Copy FEN', () => void copy(fenAt(cursor), 'FEN'), '', 'copy'))));
+      h('div', { class: 'rv-tools' }, button('Paste a game', openImport), button('Copy PGN', () => void copy(toPgn({ ...game, moves: path(), ...(inSide && { result: undefined, score: undefined }) }), 'PGN')), button('Copy FEN', () => void copy(fenAt(cursor), 'FEN')))));
   el.append(root);
 
   const interaction = new Interaction(stage, { move: play, premoves: () => {}, illegal: () => stage.sound('illegal') });
