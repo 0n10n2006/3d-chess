@@ -29,7 +29,7 @@ await w.getByRole('button', { name: 'Create open game' }).click();
 await w.getByRole('radio', { name: 'White' }).check();
 await w.getByRole('button', { name: 'Create game' }).click();
 await k.locator('.row .go').first().click();
-for (const p of [w, k]) await p.locator('.stage:not(.loading)').waitFor();
+for (const p of [w, k]) await p.locator('.game .stage:not(.loading)').waitFor();
 
 await tap(w, 'e2'); await tap(w, 'e4'); await both(1, 'e4'); ok('mouse tap-tap');
 await tap(k, 'd7', true); await tap(k, 'd5', true); await both(2, 'd5'); ok('touch tap-tap from Black\'s side');
@@ -60,8 +60,11 @@ for (const ms of [50, 250, 600, 900]) {
   await k.waitForTimeout(ms);
   await k.goto(`${url}#/`);
 }
-await k.waitForTimeout(1200);
-assert.equal(await k.locator('canvas').count(), 0);
+const t1 = Date.now();
+await k.locator('.demo .stage:not(.loading)').waitFor();
+console.log(engine, 'lobby board back after', Date.now() - t1, 'ms');
+await k.waitForTimeout(800); // anything left over from the abandoned games would show up by now
+assert.deepEqual([await k.locator('.demo .stage').getAttribute('data-view'), await k.locator('canvas').count()], ['3d', 1]); // only the lobby's own demo board
 ok('leaving while the board loads');
 assert.deepEqual(errors, []);
 ok('no page errors');

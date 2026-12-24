@@ -24,6 +24,7 @@ const ICONS = {
   copy: '<path d="M9 9h11v11H9zM15 9V4H4v11h5"/>', share: '<path d="M12 15V4M8 7l4-4 4 4M5 12v8h14v-8"/>',
   full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
   edit: '<path d="M4 20l1-5L16 4l4 4L9 19z"/>', again: '<path d="M20 12a8 8 0 11-2.5-5.8M20 3v4.5h-4.5"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>', pause: '<path d="M8 5v14M16 5v14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', review: '<path d="M4 19l5-7 4 4 7-10"/>', eye: '<path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>',
   chip: '<path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
   idea: '<path d="M9.5 21h5M9 17.5h6c0-2 3-3.500 3-8a6 6 0 00-12 0c0 4.500 3 6 3 8z"/>',

@@ -3,7 +3,15 @@ import { BlockList, isIP } from 'node:net';
 import type { Time } from './time.ts';
 
 const PRIVATE = /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd]|fe80)/i;
-const plain = (ip: string) => ip.trim().replace(/^::ffff:/i, '').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1');
+/** Drops an IPv4-in-IPv6 prefix and any port: 1.2.3.4:567 and [2001:db8::1]:567 both occur behind proxies. */
+const plain = (ip: string) => ip.trim().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/^::ffff:(?=\d+\.)/i, '').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1');
+/** One IPv6 customer owns a whole /64, so only the first four groups count. */
+function network(ip: string) {
+  if (isIP(ip) !== 6) return ip;
+  const [head = '', tail] = ip.toLowerCase().split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  if (tail !== undefined) while (left.length + right.length < 8) left.push('0');
+  return [...left, ...right].slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':');
+}
 
 /** Cloudflare sits in front of the host, so its own address is the last one added. Ranges: cloudflare.com/ips */
 const CDN = new BlockList();
@@ -17,17 +25,21 @@ const isCdn = (ip: string) => CDN.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
 
 /**
  * The address used for limits, or null when it cannot be known (then no per-address limit applies).
- * x-forwarded-for counts only when the peer is itself on a private network, meaning our own proxy. The proxy
- * appends on the right, so the last public entry that is not the CDN is the real one and anything a client forged sits to its left.
+ * x-forwarded-for counts only when the peer is itself on a private network, meaning our own proxy. Proxies append
+ * on the right, so we walk from there: past our private hops, past at most one CDN hop, and stop at the next entry.
+ * Everything further left could be forged. An entry we cannot use falls back to the CDN's address, never to no limit.
  */
 export function clientIp(req: IncomingMessage): string | null {
   const peer = plain(req.socket.remoteAddress ?? '');
-  let ip: string | undefined = peer;
-  if (!peer || PRIVATE.test(peer)) {
-    ip = String(req.headers['x-forwarded-for'] ?? '').split(',').map(plain).reverse().find((a) => isIP(a) && !PRIVATE.test(a) && !isCdn(a));
-  }
-  if (!ip) return null;
-  return isIP(ip) === 6 ? ip.split(':').slice(0, 4).join(':') : ip; // one IPv6 customer owns a whole /64
+  if (peer && !PRIVATE.test(peer)) return network(peer);
+  const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').map(plain).reverse();
+  let i = 0;
+  while (i < hops.length && PRIVATE.test(hops[i]!)) i++;
+  const edge = hops[i];
+  if (!edge || !isIP(edge)) return null;
+  if (!isCdn(edge)) return network(edge);
+  const client = hops[i + 1];
+  return network(client && isIP(client) && !PRIVATE.test(client) ? client : edge);
 }
 
 /** Browsers always send Origin, and pages cannot forge Host or X-Forwarded-Host. Ports and scheme change behind proxies. */

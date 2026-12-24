@@ -17,8 +17,11 @@ export class Stage implements BoardView {
   #o: Color = 'w';
   #marks: Marks = noMarks();
   #off: () => void;
+  #silent: boolean;
 
-  constructor() {
+  /** `silent`: a board to look at, with no sound or vibration. */
+  constructor(silent = false) {
+    this.#silent = silent;
     this.el.className = 'stage loading';
     this.#off = onSettings(() => void this.#load());
     void this.#load();
@@ -29,7 +32,7 @@ export class Stage implements BoardView {
     this.#kind = want;
     let v: View;
     if (want === '3d') {
-      try { v = await (await import('../board/board3d.ts')).Board3D.create(); } catch (e) {
+      try { v = await (await import('../board/board3d.ts')).Board3D.create(this.#silent); } catch (e) {
         console.warn('3D board unavailable, using 2D', e);
         this.#failed = true;
         return this.#load();
@@ -45,6 +48,7 @@ export class Stage implements BoardView {
     this.el.classList.remove('loading');
     this.el.dataset.view = want;
   }
+  get ready() { return this.#view !== null; }
   get animating() { return this.#view?.animating ?? false; }
   sound(n: SoundName, volume?: number) { this.#view?.fx?.sound(n, volume === undefined ? undefined : { volume }); }
   setPosition(fen: string) { this.#fen = fen; this.#view?.setPosition(fen); }

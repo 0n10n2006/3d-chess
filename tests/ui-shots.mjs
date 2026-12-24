@@ -27,7 +27,7 @@ for (const [w, h] of [[390, 844], [844, 390], [1366, 768], [360, 640]]) {
   await x.locator('.row .go').first().waitFor();
   await shot(x, 'lobby');
   await x.locator('.row .go').first().click();
-  for (const p of [x, y]) await p.locator('.stage:not(.loading)').waitFor({ timeout: 60000 });
+  for (const p of [x, y]) await p.locator('.game .stage:not(.loading)').waitFor({ timeout: 60000 });
   const type = async (p, san, n) => {
     await p.keyboard.type(san); await p.keyboard.press('Enter');
     for (const q of [x, y]) await q.locator(`[data-ply="${n}"]`).waitFor();
@@ -47,7 +47,7 @@ for (const [w, h] of [[390, 844], [844, 390], [1366, 768], [360, 640]]) {
   await y.getByRole('button', { name: 'Accept' }).click();
   await y.locator('.notice.end').waitFor({ timeout: 20000 });
   await shot(y, 'end');
-  console.log(engine, `${w}x${h}`, 'view', await y.locator('.stage').getAttribute('data-view'), 'overflow', await y.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+  console.log(engine, `${w}x${h}`, 'view', await y.locator('.game .stage').getAttribute('data-view'), 'overflow', await y.evaluate(() => document.documentElement.scrollWidth - innerWidth));
   await x.context().close(); await y.context().close();
 }
 await b.close();

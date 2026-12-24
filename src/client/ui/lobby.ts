@@ -4,6 +4,7 @@ import { miniBoard } from '../board/board2d.ts';
 import { net } from '../net.ts';
 import { button, copy, fmtTc, h, icon, iconButton, keyed, reasonText, segmented, share, sheet, toast, toggle } from './dom.ts';
 import { localGames } from './local-games.ts';
+import { mountDemo } from './demo.ts';
 import { openSettings } from './settings-sheet.ts';
 
 const min = 60_000, tc = (m: number, s: number): TimeControl => ({ base: m * min, inc: s * 1000 });
@@ -53,6 +54,7 @@ export function mountLobby(root: HTMLElement): () => void {
   root.classList.add('lobby');
   const me = h('button', { class: 'who-am-i', type: 'button', onclick: rename }), resume = h('div', { class: 'resume', hidden: true });
   const seeks = h('div', { class: 'rows' }), games = h('div', { class: 'boards' }), past = h('div', { class: 'rows' }), count = h('span', { class: 'count' });
+  const demo = mountDemo();
   const waiting = h('div', { class: 'waiting', hidden: true, role: 'status' });
   const tile = (big: string, small: string, fn: () => void, cls = '') => h('button', { class: `tile ${cls}`, type: 'button', onclick: fn }, h('b', {}, big), h('span', {}, small));
   const quick = (t: TimeControl) => { if (net.online) net.send({ t: 'quick', tc: t, rated: prefs.rated }); else toast('You are offline. Try again in a moment.'); };
@@ -62,16 +64,16 @@ export function mountLobby(root: HTMLElement): () => void {
   root.append(
     h('header', { class: 'mast' }, h('h1', {}, '3D Chess'), me, iconButton('gear', 'Settings', openSettings)),
     resume,
-    h('div', { class: 'cols' },
-      h('div', { class: 'play' },
+    demo.el,
+    h('div', { class: 'play' },
         h('div', { class: 'play-head' }, h('h2', {}, 'Play now'), segmented('Game type', [['rated', 'Rated'], ['casual', 'Casual']], prefs.rated ? 'rated' : 'casual', (v) => { prefs.rated = v === 'rated'; })),
         h('div', { class: 'tiles' }, ...TILES.map((t) => tile(fmtTc(t), speed(t), () => quick(t))), tile('Custom', 'Your own time', () => setup('custom'), 'word'), tile('Untimed', 'No clock', () => quick(tc(0, 0)), 'word')),
-        h('div', { class: 'ways' }, button('Create open game', () => setup('open'), '', 'plus'), button('Invite a friend', () => setup('private'), '', 'share'), button('Play the computer', () => setup('bot'), '', 'chip'),
-          button('Puzzles', () => { location.hash = '#/puzzles'; }, '', 'idea'), button('Analysis board', () => { location.hash = '#/review'; }, '', 'review'))),
-      h('div', { class: 'lists' },
+        h('div', { class: 'ways' }, button('Invite a friend', () => setup('private'), 'hot', 'share'), button('Play the computer', () => setup('bot'), '', 'chip')),
+        h('nav', { class: 'more-ways', 'aria-label': 'More' }, h('button', { class: 'link', type: 'button', onclick: () => setup('open') }, 'Create open game'), h('a', { class: 'link', href: '#/puzzles' }, 'Puzzles'), h('a', { class: 'link', href: '#/review' }, 'Analysis board'))),
+    h('div', { class: 'lists' },
         section('Open games', seeks, 'Nobody is waiting. Create a game and be the first.', count),
         section('Watch live', games, 'No games are being played right now.'),
-        section('Your games', past, 'Games you finish are kept here to review.'))),
+        section('Your games', past, 'Games you finish are kept here to review.')),
     waiting);
 
   const showMe = () => me.replaceChildren(h('span', {}, net.me?.name ?? 'Connecting'), h('b', {}, net.me ? String(net.me.rating) : ''), icon('edit'));
@@ -120,5 +122,5 @@ export function mountLobby(root: HTMLElement): () => void {
   showResume();
   showPast([]);
   const off = [net.on(onMsg), net.onReady(() => { showSeek(); net.send({ t: 'lobby', on: true }); net.send({ t: 'history' }); })];
-  return () => { net.send({ t: 'lobby', on: false }); for (const f of off) f(); };
+  return () => { net.send({ t: 'lobby', on: false }); for (const f of off) f(); demo.dispose(); };
 }

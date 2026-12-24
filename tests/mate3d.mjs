@@ -17,7 +17,7 @@ await w.getByRole('radio', { name: 'White' }).check();
 await w.getByRole('button', { name: 'Create game' }).click();
 await k.locator('.row .go').first().click();
 const t0 = Date.now();
-for (const p of [w, k]) { await p.locator('.stage:not(.loading)').waitFor(); console.log(engine, 'board shown after', Date.now() - t0, 'ms'); }
+for (const p of [w, k]) { await p.locator('.game .stage:not(.loading)').waitFor(); console.log(engine, 'board shown after', Date.now() - t0, 'ms'); }
 let n = 0;
 for (const san of ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7']) {
   const p = n % 2 ? k : w;

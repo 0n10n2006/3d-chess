@@ -130,6 +130,8 @@ export class Board3D implements BoardView {
   #doomed: THREE.Object3D | null = null;
   #fallen: THREE.Object3D | null = null;
   #warming = false;
+  #silent = false;
+  #visible = true;
   #fx: FxSystem;
   #orientation: Color = 'w';
   #marks = new THREE.Group();
@@ -145,8 +147,9 @@ export class Board3D implements BoardView {
   #off: (() => void)[] = [];
 
   /** Throws if WebGL is unavailable: the caller then uses Board2D. */
-  static async create(): Promise<Board3D> {
+  static async create(silent = false): Promise<Board3D> {
     const b = new Board3D();
+    b.#silent = silent;
     await b.#factory.load();
     if (b.#fen) b.setPosition(b.#fen);
     b.#warm();
@@ -212,13 +215,15 @@ export class Board3D implements BoardView {
     this.#key.shadow.normalBias = 0.02;
     this.#scene.add(frame, this.#key, ...this.#rims, this.#arena.group, this.#coords.mesh, this.#marks);
 
-    this.#fx = new FxSystem({ scene: this.#scene, settings: () => ({ sound: settings.sound && !this.#warming, volume: settings.volume, haptics: settings.haptics && !this.#warming, level: settings.anim === 'full' ? 'full' : 'fast' }) });
+    this.#fx = new FxSystem({ scene: this.#scene, settings: () => ({ sound: settings.sound && !this.#warming && !this.#silent, volume: settings.volume, haptics: settings.haptics && !this.#warming && !this.#silent, level: settings.anim === 'full' ? 'full' : 'fast' }) });
     this.#aimRims();
     this.#applySettings();
     this.#off.push(onSettings(() => this.#applySettings()));
     const ro = new ResizeObserver(() => this.#resize());
     ro.observe(this.el);
-    this.#off.push(() => ro.disconnect());
+    const io = new IntersectionObserver((es) => { this.#visible = es.at(-1)!.isIntersecting || !this.el.isConnected; });
+    io.observe(this.el);
+    this.#off.push(() => { ro.disconnect(); io.disconnect(); });
     this.#raf = requestAnimationFrame(this.#frame);
   }
 
@@ -273,6 +278,7 @@ export class Board3D implements BoardView {
 
   #frame = (now: number) => {
     this.#raf = requestAnimationFrame(this.#frame);
+    if (!this.#visible) { this.#last = 0; return; } // scrolled out of view: draw nothing
     const real = Math.min(0.1, (now - (this.#last || now)) / 1000);
     this.#last = now;
     this.step(real);

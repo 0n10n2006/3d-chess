@@ -48,7 +48,7 @@ await w.getByRole('radio', { name: 'White' }).check();
 await w.getByRole('button', { name: 'Create link' }).click();
 const link = await w.locator('.waiting code').textContent();
 await b.goto(link);
-for (const p of [w, b]) await p.locator('.stage:not(.loading)').waitFor();
+for (const p of [w, b]) await p.locator('.game .stage:not(.loading)').waitFor();
 assert.match(b.url(), /#\/game\//);
 step('invite link');
 
@@ -69,7 +69,7 @@ step('premoves run in order and drop when illegal');
 
 await move(w, 'f1', 'e2'); await ply(7, 'Be2');
 await b.reload();
-await b.locator('.stage:not(.loading)').waitFor();
+await b.locator('.game .stage:not(.loading)').waitFor();
 await eventually(async () => (await count(b)) === 7, 'game restored');
 await move(b, 'g8', 'f6'); await ply(8, 'Nf6');
 step('reload in mid-game');
@@ -133,7 +133,7 @@ await w.locator('.notice.end').getByRole('button', { name: 'Rematch' }).click();
 await b.locator('.notice.end').getByRole('button', { name: 'Accept' }).click();
 for (const p of [w, b]) await eventually(() => p.url() !== old && /game/.test(p.url()), 'rematch');
 side.set(w, 'b').set(b, 'w');
-for (const p of [w, b]) { await p.locator('.stage:not(.loading)').waitFor(); await eventually(async () => (await count(p)) === 0, 'fresh board'); }
+for (const p of [w, b]) { await p.locator('.game .stage:not(.loading)').waitFor(); await eventually(async () => (await count(p)) === 0, 'fresh board'); }
 step('resign, panel, rematch with colours swapped');
 
 // Promotion, on both input types, including a promotion premove.
@@ -162,7 +162,7 @@ await w.getByRole('radio', { name: 'White' }).check();
 await w.getByRole('button', { name: 'Create game' }).click();
 side.set(w, 'w').set(b, 'b');
 await b.locator('.row', { hasText: 'Join' }).first().click();
-for (const p of [w, b]) { await p.locator('.stage:not(.loading)').waitFor(); await eventually(async () => (await count(p)) === 0, 'fresh board'); }
+for (const p of [w, b]) { await p.locator('.game .stage:not(.loading)').waitFor(); await eventually(async () => (await count(p)) === 0, 'fresh board'); }
 await move(w, 'e2', 'e4'); await eventually(async () => (await count(b)) === 1, 'e4'); await move(b, 'e7', 'e5'); await eventually(async () => (await count(w)) === 2, 'e5');
 await w.locator('.me .clock.low.run').waitFor();
 await eventually(async () => /^0:0\d\.\d$/.test(await w.locator('.me .clock').textContent()), 'tenths');
