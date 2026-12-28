@@ -130,7 +130,12 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
     const now = session.now();
     for (const [b, c] of [[top, other(orientation)], [bottom, orientation]] as const) {
       const run = g.clock.running === c, ms = Math.max(0, g.clock[c] - (run ? Math.max(0, now - g.clock.at) : 0)), text = fmtClock(ms);
-      if (b.clock.textContent !== text) b.clock.textContent = text;
+      if (b.clock.textContent !== text) {
+        // The display face has no fixed-width figures, so each one gets its own slot and the clock never shifts.
+        if (b.clock.childElementCount !== text.length) b.clock.replaceChildren(...[...text].map(() => h('span')));
+        [...text].forEach((ch, i) => { const s = b.clock.children[i]!; if (s.textContent !== ch) { s.textContent = ch; s.className = /\d/.test(ch) ? '' : 'sep'; } });
+        b.clock.setAttribute('aria-label', text);
+      }
       b.clock.classList.toggle('run', run);
       b.clock.classList.toggle('low', ms < 10_000 && !g.result);
       const sec = Math.ceil(ms / 1000);
@@ -200,7 +205,7 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
     const you = g.you, plies = events.length, chatBtn = session.kind === 'online' && act('chat', 'Chat', openChat, 'chat-btn');
     if (chatBtn) { badge.hidden = !unread || !settings.chat; badge.textContent = String(unread); }
     const next = [
-      ...(g.result ? [you && act('again', 'Rematch', rematch), act('plus', 'New game', () => { location.hash = '#/'; }), act('review', 'Review', review)]
+      ...(g.result ? panel ? [] : [you && act('again', 'Rematch', rematch), act('plus', 'New game', () => { location.hash = '#/'; }), act('review', 'Review', review)]
         : you ? [
           plies < 2 ? act('close', 'Abort', () => session.abort()) : act('flag', 'Resign', () => { if (settings.confirmResign) { confirming = true; render(); } else session.resign(); }),
           plies >= 2 && act('draw', 'Draw', () => session.offer('draw', 'offer')),

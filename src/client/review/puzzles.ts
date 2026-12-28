@@ -51,7 +51,7 @@ export function mountPuzzles(el: HTMLElement): () => void {
   const interaction = new Interaction(stage, { move: tryMove, premoves: () => {}, illegal: () => stage.sound('illegal') });
 
   function render() {
-    stats.replaceChildren('Puzzle rating ', h('b', {}, me.rating), ' Streak ', h('b', {}, me.streak), ' Best ', h('b', {}, me.best));
+    stats.replaceChildren('Puzzle rating ', h('b', {}, me.rating), ' Streak ', h('b', {}, me.streak), ' Best streak ', h('b', {}, me.best));
     const last = events.at(-1);
     if (chess) interaction.update({ chess, me: state === 'yours' ? chess.turn() : null, premove: false, premoves: [], last: last && { from: last.from, to: last.to } });
     hint.hidden = show.hidden = state === 'done' || !puzzle;

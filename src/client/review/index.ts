@@ -10,7 +10,7 @@ import { MarkedStage, other } from './board.ts';
 import { importText, toPgn, type Pasted } from './notation.ts';
 export { mountPuzzles } from './puzzles.ts';
 
-const GLYPH: Record<Label, string> = { best: '★', excellent: '', good: '', inaccuracy: '?!', mistake: '?', blunder: '??' };
+const GLYPH: Record<Label, string> = { best: '', excellent: '', good: '', inaccuracy: '?!', mistake: '?', blunder: '??' };
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag: string, attrs: Record<string, string | number>) => {
   const el = document.createElementNS(SVG, tag);
@@ -127,14 +127,14 @@ export function mountReview(el: HTMLElement, first: ReviewGame): () => void {
     if (cur) { const a = cur.getBoundingClientRect(), b = list.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) list.scrollBy(0, a.top - b.top - b.height / 2); } else list.scrollTop = 0;
   }
   function renderGraph() {
-    const n = main.length, known = evals.filter(Boolean).length;
+    const n = main.length, known = evals.filter(Boolean).length, H = 80; // slips are marked in the strip under the curve
     graph.hidden = !run && known < 2;
     if (graph.hidden) return;
     const s = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }), x = (i: number) => ((i / Math.max(1, n)) * 100).toFixed(2);
-    const pts = evals.flatMap((e, i) => (e ? [`${x(i)},${(100 - winPct(e.cp)).toFixed(1)}`] : []));
-    if (pts.length) s.append(svg('path', { class: 'white', d: `M0,100 L${pts.join(' L')} L${x(known - 1)},100 Z` }));
-    s.append(svg('path', { class: 'mid', d: 'M0,50 H100' }));
-    judged.forEach((j, i) => { if (j?.label === 'blunder' || j?.label === 'mistake') s.append(svg('path', { class: `tick j-${j.label}`, d: `M${x(i + 1)},0 V100` })); });
+    const pts = evals.flatMap((e, i) => (e ? [`${x(i)},${(H * (1 - winPct(e.cp) / 100)).toFixed(1)}`] : []));
+    if (pts.length) s.append(svg('path', { class: 'white', d: `M0,${H} L${pts.join(' L')} L${x(known - 1)},${H} Z` }));
+    s.append(svg('path', { class: 'mid', d: `M0,${H / 2} H100` }));
+    judged.forEach((j, i) => { if (j?.label === 'blunder' || j?.label === 'mistake') s.append(svg('path', { class: `tick j-${j.label}`, d: `M${x(i + 1)},${H + 4} V100` })); });
     const at = inSide && side ? Math.min(cursor, side.at) : cursor;
     s.append(svg('path', { class: 'at', d: `M${x(at)},0 V100` }));
     graph.replaceChildren(s);
@@ -158,7 +158,7 @@ export function mountReview(el: HTMLElement, first: ReviewGame): () => void {
   }
   function renderEval() {
     const e = engineOn ? (cache.get(key()) ?? (inSide ? undefined : evals[cursor])) : undefined, pct = e ? winPct(e.cp) : 50;
-    barFill.style.height = `${orientation === 'w' ? pct : 100 - pct}%`;
+    barFill.style.transform = `scaleY(${(orientation === 'w' ? pct : 100 - pct) / 100})`;
     bar.classList.toggle('flip', orientation === 'b');
     bar.classList.toggle('off', !engineOn);
     barText.textContent = e ? scoreText(e) : '';
@@ -178,8 +178,8 @@ export function mountReview(el: HTMLElement, first: ReviewGame): () => void {
     const j = !inSide && cursor ? judged[cursor - 1] : undefined, before = evals[cursor - 1];
     let text = '';
     if (j) {
-      text = `${main[cursor - 1]!.san} is ${j.label === 'best' ? 'the best move' : j.label === 'good' ? 'a good move' : j.label === 'excellent' ? 'an excellent move' : j.label === 'inaccuracy' ? 'an inaccuracy' : `a ${j.label}`}.`;
-      if (j.loss >= 5 && before?.pv[0]) { const alt = applyMove(replay(inputs(cursor - 1), game.startFen).chess, fromUci(before.pv[0])); if (alt) text += ` ${alt.san} was better.`; }
+      text = `${main[cursor - 1]!.san} is ${j.label === 'best' ? 'the best move' : j.label === 'good' ? 'a good move' : j.label === 'excellent' ? 'an excellent move' : j.label === 'inaccuracy' ? 'an inaccuracy' : `a ${j.label}`}`;
+      if (j.loss >= 5 && before?.pv[0]) { const alt = applyMove(replay(inputs(cursor - 1), game.startFen).chess, fromUci(before.pv[0])); if (alt) text += `. ${alt.san} was better.`; }
     }
     verdict.className = `rv-verdict ${j ? `j-${j.label}` : ''}`;
     if (verdict.textContent !== text) verdict.textContent = text;

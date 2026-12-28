@@ -56,7 +56,7 @@ function findGame(id: string, found: (g: ReviewGame | null) => void): Dispose {
 }
 
 function review(root: HTMLElement, id: string): Dispose {
-  const body = page(root, 'Review'), nobody = (name: string) => ({ id: '', name, rating: 0 });
+  const body = page(root, id ? 'Review' : 'Analysis board'), nobody = (name: string) => ({ id: '', name, rating: 0 });
   let gone = false, inner: Dispose | undefined;
   const open = (g: ReviewGame | null) => {
     if (gone) return;
