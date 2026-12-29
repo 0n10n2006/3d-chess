@@ -241,12 +241,25 @@ a.link { display: inline-flex; align-items: center; }
 .notice .buttons { display: flex; gap: 8px; }
 .notice .btn { padding: 0 12px; }
 .notice .btn:not(.hot, .danger) { background: var(--ridge); }
-.notice.end { grid-row: me-start / acts-end; grid-column: 1; flex-direction: column; justify-content: center; align-items: stretch; gap: 12px; padding: 12px 12px; animation: rise .2s var(--ease); }
-.notice.end .text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding-right: 44px; font-weight: 500; }
-.notice.end strong { font: 800 36px/1 var(--display); }
+.notice.end {
+  --score: 72px;
+  position: relative; grid-row: me-start / acts-end; grid-column: 1; display: grid; grid-template: "score text" minmax(0, 1fr) "score-buttons score-buttons" auto / auto minmax(0, 1fr); align-items: stretch; gap: 0; padding: 0; overflow: hidden auto; animation: rise .2s var(--ease);
+  margin-top: calc(-1 * clamp(0px, (100dvh - 276px - 100vw) / 2 - var(--st) - var(--sb), 64px)); /* grows into the empty strip under the board, never over it */
+}
+.notice.end .text { grid-area: text; align-self: center; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; max-height: 100%; padding: 0 12px; overflow-y: auto; font-size: 14px; font-weight: 500; }
+.notice.end .text:first-child { grid-column: 1 / -1; }
+.notice.end strong { flex: 1 0 100%; padding-right: 32px; font: 800 28px/1 var(--display); }
+.notice.end .buttons { grid-area: score-buttons; padding: 8px; }
 .notice.end .buttons .btn { flex: 1; min-height: 48px; }
 .dismiss { position: absolute; top: 4px; right: 4px; }
-.notice.end { position: relative; overflow: hidden auto; }
+/* The result stands on two squares of the board, like the times in the lobby. */
+.score { grid-area: score; display: grid; grid-template-columns: repeat(2, clamp(64px, 20vw, 104px)); }
+.score span { display: grid; align-content: center; justify-items: center; gap: 4px; background: var(--pale); color: #54465a; font-size: 13px; line-height: 1.2; }
+.score span + span { background: var(--plum); color: var(--ash); }
+.score b { font: 800 var(--score)/.82 var(--display); color: #241c29; }
+.score span + span b { color: var(--bone); }
+.score.half b { font-size: calc(var(--score) * .8); line-height: 1.02; }
+@media (max-width: 500px) and (min-height: 760px) { .notice.end { --score: 112px; } .notice.end .text { padding: 12px 16px; font-size: 16px; } .notice.end strong { font-size: 36px; } .notice.end .buttons { padding: 12px; } .score { grid-template-columns: repeat(2, 23vw); } }
 
 .chat { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
 .lines { overflow-y: auto; min-height: 60px; overflow-wrap: anywhere; font-size: 14px; user-select: text; -webkit-user-select: text; }
@@ -267,8 +280,10 @@ a.link { display: inline-flex; align-items: center; }
   .moves.none { display: grid; }
   .moves li { display: grid; grid-template-columns: 38px 1fr 1fr; }
   .moves button { min-height: 32px; text-align: left; }
-  .notice, .notice.end { grid-area: note; padding: 12px; flex-wrap: wrap; }
-  .notice.end { min-height: 152px; }
+  .notice { grid-area: note; padding: 12px; flex-wrap: wrap; }
+  .notice.end { --score: clamp(72px, 26dvh - 72px, 184px); grid-area: note; min-height: min-content; grid-template: "score" auto "text" auto "score-buttons" auto / minmax(0, 1fr); margin: 0; padding: 0; }
+  .score { grid-template-columns: 1fr 1fr; } .score span { padding: 16px 0 12px; }
+  .notice.end .text { position: relative; padding: 16px 16px 4px; font-size: 16px; } .notice.end .buttons { padding: 12px; } .notice.end strong { font-size: 36px; }
   .chat-slot { display: block; grid-area: chat; padding: 8px 12px; border-top: 1px solid var(--slab); }
   .chat-slot .lines { height: clamp(60px, 14dvh, 170px); }
   .chat-slot .link { min-height: 28px; }
@@ -294,7 +309,11 @@ a.link { display: inline-flex; align-items: center; }
   .moves button { min-height: 36px; text-align: left; }
   .notice { grid-area: rec; flex-direction: column; justify-content: center; align-items: stretch; padding: 8px; }
   .notice .buttons { flex-wrap: wrap; } .notice .buttons .btn { flex: 1; }
-  .notice.end { grid-column: 3; grid-row: 2 / -1; justify-content: center; }
+  .notice.end { --score: clamp(56px, 18dvh, 112px); grid-column: 3; grid-row: 2 / -1; grid-template: "score" 1fr "text" auto "score-buttons" auto / minmax(0, 1fr); margin: 0; padding: 0; }
+  .score { grid-template-columns: 1fr 1fr; }
+  .notice.end:not(:has(.score)) { grid-template-rows: 0 auto auto; align-content: center; }
+  .notice.end .text { position: relative; padding: 8px 12px 0; } .notice.end strong { font-size: 24px; }
+  .notice.end .buttons .btn { min-height: 44px; padding: 0 4px; font-size: 14px; } .notice.end .buttons .btn:first-child { flex-basis: 100%; }
 }
 
 @media (orientation: landscape) and (min-width: 760px) and (min-height: 700px) {
@@ -306,8 +325,13 @@ a.link { display: inline-flex; align-items: center; }
   .taken-row .pc:last-child { margin-right: 0; }
   .clock { grid-column: 1 / -1; }
 }
-@media (max-height: 860px) { .game:has(.notice.end:not([hidden])) { --clock: 48px; } }
-@media (max-height: 740px) { .game:has(.notice.end:not([hidden])) .chat-slot { display: none; } }
+/* The clocks have stopped, so the result takes their room. Where that is not enough, chat moves behind its button. */
+.game:has(.notice.end:not([hidden])) { --clock: 48px; }
+.game:has(.notice.end:not([hidden])) .chat-slot .lines { height: 60px; }
+@media (orientation: landscape) and (min-width: 760px) and (min-height: 581px) and (max-height: 880px) {
+  .game:has(.notice.end:not([hidden])) .chat-slot { display: none; }
+  .game:has(.notice.end:not([hidden])) .chat-btn { display: grid; }
+}
 
 /* flat board */
 .board2d { width: 100%; height: 100%; display: grid; place-items: center; touch-action: none; }

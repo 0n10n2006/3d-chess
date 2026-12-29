@@ -219,6 +219,12 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
     acts.replaceChildren(...next);
     if (chatBtn) chatBtn.append(badge);
   }
+  /** The result on two squares of the board: the pale one is White's, the dark one Black's. */
+  function score(winner: Color | null) {
+    const of = (c: Color) => (!winner ? '½' : winner === c ? '1' : '0');
+    return h('div', { class: winner ? 'score' : 'score half', role: 'img', 'aria-label': `White ${of('w')}, Black ${of('b')}` },
+      h('span', {}, h('b', {}, of('w')), 'White'), h('span', {}, h('b', {}, of('b')), 'Black'));
+  }
   function renderNotice() {
     if (!g) return;
     const say = (cls: string, text: (Node | string)[], ...buttons: HTMLElement[]) => {
@@ -226,18 +232,18 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
       if (notice.dataset.sig === sig && !notice.hidden) return;
       notice.dataset.sig = sig;
       notice.className = `notice ${cls}`;
-      notice.replaceChildren(h('div', { class: 'text' }, ...text), h('div', { class: 'buttons' }, ...buttons));
+      notice.replaceChildren(...(cls === 'end' && g?.result?.reason !== 'aborted' ? [score(g!.result!.winner)] : []), h('div', { class: 'text' }, ...text), h('div', { class: 'buttons' }, ...buttons));
       notice.hidden = false;
     };
     const you = g.you, o = g.offers, r = g.result;
     if (r) {
       if (!panel) { notice.hidden = true; return; }
-      const delta = you && r.ratingDelta?.[you], opp = you && side(other(you));
+      const delta = you && r.ratingDelta?.[you];
       const title = r.reason === 'aborted' ? 'Game aborted' : !r.winner ? 'Draw' : you ? (r.winner === you ? 'You won' : 'You lost') : `${r.winner === 'w' ? 'White' : 'Black'} won`;
       const text = [h('strong', {}, title), h('span', {}, reasonText(r, you)), ...(typeof delta === 'number' ? [h('b', { class: delta < 0 ? 'down' : 'up' }, `${delta < 0 ? '−' : '+'}${Math.abs(delta)} rating`)] : [])];
       const close = iconButton('close', 'Close', () => { panel = false; render(); }, 'dismiss');
-      if (you && o.rematch === other(you)) say('end', [...text, h('span', {}, `${opp?.name ?? 'Your opponent'} wants a rematch`)], button('Accept', () => session.offer('rematch', 'accept'), 'hot'), button('Decline', () => session.offer('rematch', 'decline')), close);
-      else say('end', text, ...(you ? [o.rematch === you ? button('Cancel rematch', () => session.offer('rematch', 'decline')) : button('Rematch', rematch, 'hot')] : []), button('New game', () => { location.hash = '#/'; }), button('Review', review), close);
+      if (you && o.rematch === other(you)) say('end', [...text, h('span', {}, 'Opponent wants a rematch'), close], button('Accept', () => session.offer('rematch', 'accept'), 'hot'), button('Decline', () => session.offer('rematch', 'decline')));
+      else say('end', [...text, close], ...(you ? [o.rematch === you ? button('Cancel rematch', () => session.offer('rematch', 'decline')) : button('Rematch', rematch, 'hot')] : []), button('New game', () => { location.hash = '#/'; }), button('Review', review));
       return;
     }
     if (you) {
@@ -270,10 +276,10 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
       ...(g.you ? [] : [h('span', { class: 'tag' }, 'Watching')]), ...(g.watchers ? [h('span', { class: 'watchers', title: `${g.watchers} watching` }, icon('eye'), String(g.watchers))] : []));
     refreshBoard();
     renderBars();
-    renderMoves();
     renderChat();
     renderActs();
     renderNotice();
+    renderMoves(); // last: it scrolls to the current move, and the notice above changes the room it has
   }
 
   // --- endings: the finale plays out first, but a stalled tab can never hold back the result ---
