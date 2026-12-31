@@ -38,7 +38,8 @@ export function parseMessage(raw: string): ClientMsg | null {
     case 'ping': return typeof v.c === 'number' && Number.isFinite(v.c) ? { t, c: v.c } : null;
     case 'rename': return typeof v.name === 'string' && v.name.length <= 100 ? { t, name: v.name } : null;
     case 'lobby': return typeof v.on === 'boolean' ? { t, on: v.on } : null;
-    case 'unseek': case 'history': return { t };
+    case 'history': return { t };
+    case 'unseek': return v.id === undefined ? { t } : isId(v.id) ? { t, id: v.id } : null;
     case 'join': return isId(v.id) ? { t, id: v.id } : null;
     case 'quick': case 'seek': {
       const tc = timeControl(v.tc);

@@ -219,7 +219,7 @@ export async function createApp(opts: Options) {
     seeks.delete(s.id);
     if (s.private) writer.put(`seek:${s.id}`, () => store.dropInvite(s.id));
     u.seek = null;
-    if (tell) sendAll(u.conns, { t: 'unseeked' });
+    if (tell) sendAll(u.conns, { t: 'unseeked', id: s.id });
     lobbyChanged();
   }
   function addSeek(owner: User, tc: TimeControl, rated: boolean, color: Color | 'random', isPrivate: boolean) {
@@ -461,7 +461,7 @@ export async function createApp(opts: Options) {
         return best ? takeSeek(best, u) : addSeek(u, m.tc, m.rated, 'random', false);
       }
       case 'seek': return u.game ? fail(c, 'busy') : addSeek(u, m.tc, m.rated, m.color, m.private);
-      case 'unseek': return u.seek ? dropSeek(u, true) : send(c, { t: 'unseeked' }); // always answered: the client repeats it until then
+      case 'unseek': return u.seek && (!m.id || m.id === u.seek) ? dropSeek(u, true) : send(c, { t: 'unseeked', id: m.id }); // always answered: the client repeats it until then
       case 'join': {
         const s = seeks.get(m.id);
         if (rooms.get(m.id)?.game.colorOf(u.id)) return send(c, { t: 'start', gameId: m.id });

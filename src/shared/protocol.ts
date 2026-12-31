@@ -72,7 +72,7 @@ export type ClientMsg =
   | { t: 'lobby'; on: boolean }
   | { t: 'quick'; tc: TimeControl; rated: boolean }
   | { t: 'seek'; tc: TimeControl; rated: boolean; color: Color | 'random'; private: boolean }
-  | { t: 'unseek' }
+  | { t: 'unseek'; id?: string } // without an id: whatever is open
   | { t: 'join'; id: string } // seek id, also used by invite links
   | { t: 'open'; gameId: string } // play, reconnect or watch
   | { t: 'leave'; gameId: string }
@@ -90,7 +90,7 @@ export type ServerMsg =
   | { t: 'me'; me: Player }
   | { t: 'lobby'; seeks: Seek[]; games: LiveGame[]; online: number }
   | { t: 'seeking'; seek: Seek; private: boolean } // your own open seek
-  | { t: 'unseeked' }
+  | { t: 'unseeked'; id?: string }
   | { t: 'start'; gameId: string } // you were paired: navigate there
   | { t: 'game'; game: GameSnapshot } // full state; also sent after takebacks and rejected moves
   | { t: 'moved'; gameId: string; ply: number; move: MoveInput; clock: Clock }

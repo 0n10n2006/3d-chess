@@ -64,13 +64,14 @@ function findGame(id: string, found: (g: ReviewGame | null) => void): Dispose {
   return stop;
 }
 
+// Lazy pages end in .catch, never .then(ok, fail): Vite's wrapper skips the second form when a stylesheet is what failed.
 function review(root: HTMLElement, id: string): Dispose {
   const body = page(root, id ? 'Review' : 'Analysis board'), nobody = (name: string) => ({ id: '', name, rating: 0 });
   let gone = false, inner: Dispose | undefined;
   const open = (g: ReviewGame | null) => {
     if (gone) return;
     if (!g) return message(root, 'That game is still being played, or does not exist');
-    import('./review/index.ts').then((m) => { if (!gone) inner = m.mountReview(body, g); }, () => message(root, 'The review page did not load. Check your connection.'));
+    import('./review/index.ts').then((m) => { if (!gone) inner = m.mountReview(body, g); }).catch((e) => { console.error(e); if (!gone) message(root, 'The review page did not load. Check your connection.'); });
   };
   const stop = id ? findGame(id, open) : (open({ white: nobody('White'), black: nobody('Black'), moves: [] }), () => {});
   return () => { gone = true; stop(); inner?.(); };
@@ -78,7 +79,7 @@ function review(root: HTMLElement, id: string): Dispose {
 function puzzles(root: HTMLElement): Dispose {
   const body = page(root, 'Puzzles');
   let gone = false, inner: Dispose | undefined;
-  import('./review/index.ts').then((m) => { if (!gone) inner = m.mountPuzzles(body); }, () => message(root, 'Puzzles did not load. Check your connection.'));
+  import('./review/index.ts').then((m) => { if (!gone) inner = m.mountPuzzles(body); }).catch((e) => { console.error(e); if (!gone) message(root, 'Puzzles did not load. Check your connection.'); });
   return () => { gone = true; inner?.(); };
 }
 function bot(root: HTMLElement, q: URLSearchParams): Dispose {
@@ -130,9 +131,13 @@ const status = (on: boolean) => { clearTimeout(bannerTimer); if (on) offline.hid
 net.onStatus(status);
 status(false); // stays hidden if the first connection is quick
 // A tab left open across a deploy asks for files that no longer exist: load the new version instead, but never in a loop.
+// Without a connection a reload would replace the game with the browser's error page, so then the page copes by itself.
 addEventListener('vite:preloadError', () => {
-  try { if (sessionStorage.getItem('chess.retry')) return; sessionStorage.setItem('chess.retry', '1'); } catch { return; }
-  location.reload();
+  fetch('/healthz', { cache: 'no-store' }).then((r) => {
+    if (!r.ok || sessionStorage.getItem('chess.retry')) return;
+    sessionStorage.setItem('chess.retry', '1');
+    location.reload();
+  }).catch(() => {}); // offline, or no storage to count reloads in
 });
 setTimeout(() => { try { sessionStorage.removeItem('chess.retry'); } catch { /* nothing was stored */ } }, 20_000);
 net.start();

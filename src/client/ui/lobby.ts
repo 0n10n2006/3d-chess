@@ -20,7 +20,7 @@ function setup(kind: 'custom' | 'open' | 'private' | 'bot') {
     return h('label', { class: 'range' }, h('span', {}, label), input, out);
   };
   const strength = h('p', { class: 'strength' }), showStrength = () => {
-    import('../session/bot.ts').then(({ BOT_LEVELS }) => { const b = BOT_LEVELS[level - 1]; strength.textContent = b ? `${b.name}, ${b.strength}` : ''; }, () => { /* the name is a nicety */ });
+    import('../session/bot.ts').then(({ BOT_LEVELS }) => { const b = BOT_LEVELS[level - 1]; strength.textContent = b ? `${b.name}, ${b.strength}` : ''; }).catch(() => { /* the name is a nicety */ });
   };
   if (kind === 'bot') showStrength();
   const time = h('div', { class: 'time-fields', hidden: !timed }, range('Minutes each', 1, 60, minutes, 'min', (n) => { minutes = n; }), range('Added per move', 0, 60, inc, 's', (n) => { inc = n; }));
@@ -92,7 +92,7 @@ export function mountLobby(root: HTMLElement): () => void {
     const s = net.seek?.seek, priv = !!net.seek?.private;
     waiting.hidden = !s;
     if (!s) return;
-    const url = `${location.origin}${location.pathname}#/join/${s.id}`, cancel = button('Cancel', () => net.send({ t: 'unseek' }));
+    const url = `${location.origin}${location.pathname}#/join/${s.id}`, cancel = button('Cancel', () => net.send({ t: 'unseek', id: s.id }));
     waiting.replaceChildren(h('div', { class: 'text' }, h('strong', {}, priv ? 'Your invite is ready' : 'Looking for an opponent'), h('span', {}, `${fmtTc(s.tc)} ${s.rated ? 'rated' : 'casual'}${priv ? '. Keep this page open.' : ''}`), priv && h('code', {}, url)),
       h('div', { class: 'buttons' }, ...(priv ? [button('Copy link', () => void copy(url, 'Link'), 'hot', 'copy'), ...('share' in navigator ? [button('Share', () => void share(url), '', 'share')] : [])] : []), cancel));
   }

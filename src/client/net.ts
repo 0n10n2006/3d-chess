@@ -29,8 +29,8 @@ class Net {
   #heardAt = 0; // last message on the connection before this one
   /** What to say if the server no longer knows our challenge. */
   #gone = '';
-  /** Our challenge was cancelled, but the server has not confirmed it. */
-  #cancelled = false;
+  /** The challenge we cancelled, until the server confirms it. */
+  #cancelled: string | undefined;
 
   start() {
     this.#connect();
@@ -49,8 +49,7 @@ class Net {
   now() { return Date.now() + this.#offset; }
   /** False if it could not be sent. `action`: tell the player if it may have been lost. */
   send(m: ClientMsg, action = ACTIONS.includes(m.t)): boolean {
-    if (m.t === 'quick' || m.t === 'seek') this.#cancelled = false;
-    if (m.t === 'unseek' && !this.#cancelled) { this.#cancelled = true; this.#receive({ t: 'unseeked' }, true); }
+    if (m.t === 'unseek' && m.id !== this.#cancelled) { this.#cancelled = m.id; this.seek = null; this.#emit({ t: 'unseeked', id: m.id }); }
     if (this.#ws?.readyState !== WebSocket.OPEN) {
       if (action) this.#warn('You are offline, so that was not sent. Try again in a moment.');
       return false;
@@ -92,7 +91,7 @@ class Net {
     const ws = (this.#ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
     ws.onopen = () => {
       this.send({ t: 'hello', token: readToken() });
-      if (this.#cancelled) this.send({ t: 'unseek' }); // the first thing after hello, before anybody can be matched with us
+      if (this.#cancelled) this.send({ t: 'unseek', id: this.#cancelled }); // the first thing after hello, before anybody can be matched with us
     };
     ws.onclose = () => { if (ws === this.#ws) { this.#ws = null; this.#lost(); } };
     ws.onmessage = (e) => {
@@ -103,9 +102,12 @@ class Net {
       this.#receive(m);
     };
   }
-  #receive(m: ServerMsg, own = false) {
-    if (m.t === 'seeking' && this.#cancelled) return; // already on its way out
-    if (m.t === 'unseeked' && !own) this.#cancelled = false;
+  #receive(m: ServerMsg) {
+    if (m.t === 'seeking' && m.seek.id === this.#cancelled) return; // already on its way out
+    if (m.t === 'unseeked') {
+      if (m.id === this.#cancelled) this.#cancelled = undefined;
+      if (this.seek && m.id !== this.seek.seek.id) return; // about an older one
+    }
     const { me: known, seek: sought, activeGame: before } = this;
     if (m.t === 'welcome') {
       saveToken(m.token);

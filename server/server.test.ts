@@ -530,6 +530,19 @@ describe('lobby', () => {
     expect((await late.sync()).filter((m) => m.t === 'seeking')).toEqual([]);
   });
 
+  it('cancels only the challenge that was meant', async () => {
+    const s = await server(), a = await s.connect(), seek = { t: 'seek', tc: MIN5, rated: false, color: 'w', private: true } as const;
+    a.send(seek);
+    const first = (await a.next('seeking')).seek.id;
+    a.send(seek);
+    const second = (await a.next('seeking')).seek.id;
+    a.send({ t: 'unseek', id: first });
+    expect(await a.next('unseeked')).toEqual({ t: 'unseeked', id: first });
+    const friend = await s.connect();
+    friend.send({ t: 'join', id: second });
+    expect((await friend.next('start')).gameId).toBe(second);
+  });
+
   it('ends a rematch offer when the opponent closes the page, but not for a short loss of signal', async () => {
     const s = await server(), { w, b, id } = await s.pair();
     w.send({ t: 'resign', gameId: id });

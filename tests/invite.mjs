@@ -29,7 +29,7 @@ const invite = async (p) => {
   return p.locator('.waiting code').innerText();
 };
 const join = (p) => p.getByRole('button', { name: 'Join game' }).click();
-const playing = async (...ps) => { for (const p of ps) { await p.locator('.game .stage:not(.loading)').waitFor(); assert.match(p.url(), /#\/game\//); } };
+const playing = async (...ps) => { for (const p of ps) { await p.locator('.game .stage:not(.loading)').waitFor(); await p.locator('.opp .name:not(:empty)').waitFor(); assert.match(p.url(), /#\/game\//); } };
 const type = async (p, san) => { await p.keyboard.type(san); await p.keyboard.press('Enter'); };
 const ply = (p, n) => p.locator(`[data-ply="${n}"]`).waitFor();
 
@@ -151,6 +151,36 @@ const scenes = {
     await w.getByRole('button', { name: 'Create link' }).click();
     await back();
     await w.getByText('Check that your last action went through').waitFor();
+    // Cancel one search and press another tile: the first must not come back.
+    await k.locator('.waiting').getByRole('button', { name: 'Cancel' }).click();
+    await tile(w).click();
+    await w.getByText('Looking for an opponent').waitFor();
+    w.net.muted = true;
+    await w.locator('.waiting').getByRole('button', { name: 'Cancel' }).click();
+    await w.waitForTimeout(900);
+    await w.locator('.tile', { hasText: '10+0' }).click();
+    await back();
+    await w.waitForTimeout(1500);
+    assert.equal(await w.locator('.waiting').isVisible(), false);
+  },
+  async 'cancelling in one tab, cut off, leaves a newer invite from another tab alone'() {
+    const w = await guest(A);
+    await w.locator('.who-am-i b:not(:empty)').waitFor();
+    await w.locator('.tile', { hasText: '2+1' }).click();
+    await w.getByText('Looking for an opponent').waitFor();
+    w.net.hangUp();
+    await w.locator('.offline').waitFor();
+    await w.locator('.waiting').getByRole('button', { name: 'Cancel' }).click();
+    const tab = await w.context().newPage();
+    tab.setDefaultTimeout(15000);
+    await tab.goto(url);
+    const link = await invite(tab);
+    w.net.cut = false;
+    await w.getByText('Your invite is ready').waitFor();
+    await w.waitForTimeout(500);
+    const f = await guest(B, link);
+    await join(f);
+    await playing(tab, f);
   },
   async 'a double tap on an open game starts it once, with nothing on top of the board'() {
     const w = await guest(A), f = await guest(B, url, true);
