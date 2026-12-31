@@ -14,6 +14,7 @@ const guest = async (browser, at = url, phone = false) => {
   await p.routeWebSocket(/\/ws$/, (ws) => {
     if (p.net.cut) return void ws.close();
     const s = ws.connectToServer();
+    ws.onMessage((m) => { if (!p.net.muted) s.send(m); }); // muted: a dead connection nobody has noticed yet
     s.onMessage((m) => { if (!p.net.muted) ws.send(m); });
     p.net.hangUp = () => { p.net.cut = true; ws.close(); s.close(); };
   });
@@ -126,6 +127,30 @@ const scenes = {
     await w.getByText('Looking for an opponent').waitFor();
     k.net.cut = false;
     await playing(w, k);
+  },
+  async 'buttons pressed on a dead connection: a cancel still counts, a lost search or invite is reported'() {
+    const w = await guest(A), k = await guest(B);
+    for (const p of [w, k]) await p.locator('.who-am-i b:not(:empty)').waitFor();
+    const tile = (p) => p.locator('.tile', { hasText: '3+2' });
+    const back = async () => { w.net.hangUp(); w.net.muted = false; await w.locator('.offline').waitFor(); w.net.cut = false; await w.locator('.offline').waitFor({ state: 'hidden' }); };
+    await tile(w).click();
+    await w.getByText('Looking for an opponent').waitFor();
+    w.net.muted = true;
+    await w.locator('.waiting').getByRole('button', { name: 'Cancel' }).click();
+    await w.locator('.waiting').waitFor({ state: 'hidden', timeout: 1000 });
+    w.net.hangUp();
+    await k.waitForTimeout(500);
+    await tile(k).click();
+    await k.getByText('Looking for an opponent').waitFor();
+    await back();
+    await w.waitForTimeout(2000);
+    for (const p of [w, k]) assert.doesNotMatch(p.url(), /game/);
+    assert.equal(await w.locator('.waiting').isVisible(), false);
+    w.net.muted = true;
+    await w.getByRole('button', { name: 'Invite a friend' }).click();
+    await w.getByRole('button', { name: 'Create link' }).click();
+    await back();
+    await w.getByText('Check that your last action went through').waitFor();
   },
   async 'a double tap on an open game starts it once, with nothing on top of the board'() {
     const w = await guest(A), f = await guest(B, url, true);

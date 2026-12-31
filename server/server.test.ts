@@ -519,6 +519,9 @@ describe('lobby', () => {
     s.time.advance(5000);
     expect((await b.sync()).filter((m) => m.t === 'start')).toEqual([]);
 
+    third.send({ t: 'unseek' }); // nothing left to cancel, but still confirmed
+    await third.next('unseeked');
+
     third.send({ t: 'seek', tc: untimed, rated: true, color: 'w', private: false });
     await third.next('seeking');
     await drop(third);

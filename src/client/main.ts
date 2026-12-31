@@ -40,7 +40,7 @@ function join(root: HTMLElement, id: string): Dispose {
     root.replaceChildren(h('div', { class: 'missing', role: 'status' }, h('p', {}, 'Joining the game')));
     ask();
   }, 'hot')));
-  const off = [net.on((m) => { if (m.t === 'error' && wanted) { wanted = false; message(root, m.message); } }), net.onReady(ask)];
+  const off = [net.on((m) => { if (m.t === 'error' && m.code !== 'client' && wanted) { wanted = false; message(root, m.message); } }), net.onReady(ask)];
   return () => off.forEach((f) => f());
 }
 

@@ -461,7 +461,7 @@ export async function createApp(opts: Options) {
         return best ? takeSeek(best, u) : addSeek(u, m.tc, m.rated, 'random', false);
       }
       case 'seek': return u.game ? fail(c, 'busy') : addSeek(u, m.tc, m.rated, m.color, m.private);
-      case 'unseek': return dropSeek(u, true);
+      case 'unseek': return u.seek ? dropSeek(u, true) : send(c, { t: 'unseeked' }); // always answered: the client repeats it until then
       case 'join': {
         const s = seeks.get(m.id);
         if (rooms.get(m.id)?.game.colorOf(u.id)) return send(c, { t: 'start', gameId: m.id });

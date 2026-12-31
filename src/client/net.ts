@@ -6,7 +6,7 @@ let memory: string | undefined;
 const readToken = () => { try { return memory ?? sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY) ?? undefined; } catch { return memory; } };
 const saveToken = (t: string) => { memory = t; try { sessionStorage.setItem(KEY, t); localStorage.setItem(KEY, t); } catch { /* private mode: this visit only */ } };
 /** Things a person does once and expects to have happened. Everything else is asked for again after a reconnect. */
-const ACTIONS: ClientMsg['t'][] = ['offer', 'resign', 'abort', 'chat', 'rename'];
+const ACTIONS: ClientMsg['t'][] = ['offer', 'resign', 'abort', 'chat', 'rename', 'quick', 'seek'];
 
 /** One socket for the whole app. Nothing is queued while offline: whoever needs state asks again in `onReady`. */
 class Net {
@@ -29,6 +29,7 @@ class Net {
   #heardAt = 0; // last message on the connection before this one
   /** What to say if the server no longer knows our challenge. */
   #gone = '';
+  /** Our challenge was cancelled, but the server has not confirmed it. */
   #cancelled = false;
 
   start() {
@@ -46,11 +47,11 @@ class Net {
     }, 15_000);
   }
   now() { return Date.now() + this.#offset; }
-  /** False if it could not be sent. */
-  send(m: ClientMsg): boolean {
-    const action = ACTIONS.includes(m.t);
+  /** False if it could not be sent. `action`: tell the player if it may have been lost. */
+  send(m: ClientMsg, action = ACTIONS.includes(m.t)): boolean {
+    if (m.t === 'quick' || m.t === 'seek') this.#cancelled = false;
+    if (m.t === 'unseek' && !this.#cancelled) { this.#cancelled = true; this.#receive({ t: 'unseeked' }, true); }
     if (this.#ws?.readyState !== WebSocket.OPEN) {
-      if (m.t === 'unseek') { this.#cancelled = true; this.#receive({ t: 'unseeked' }); } // told to the server first thing on return
       if (action) this.#warn('You are offline, so that was not sent. Try again in a moment.');
       return false;
     }
@@ -91,8 +92,7 @@ class Net {
     const ws = (this.#ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
     ws.onopen = () => {
       this.send({ t: 'hello', token: readToken() });
-      if (this.#cancelled) this.send({ t: 'unseek' });
-      this.#cancelled = false;
+      if (this.#cancelled) this.send({ t: 'unseek' }); // the first thing after hello, before anybody can be matched with us
     };
     ws.onclose = () => { if (ws === this.#ws) { this.#ws = null; this.#lost(); } };
     ws.onmessage = (e) => {
@@ -103,7 +103,9 @@ class Net {
       this.#receive(m);
     };
   }
-  #receive(m: ServerMsg) {
+  #receive(m: ServerMsg, own = false) {
+    if (m.t === 'seeking' && this.#cancelled) return; // already on its way out
+    if (m.t === 'unseeked' && !own) this.#cancelled = false;
     const { me: known, seek: sought, activeGame: before } = this;
     if (m.t === 'welcome') {
       saveToken(m.token);

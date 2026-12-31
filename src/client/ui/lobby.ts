@@ -96,7 +96,7 @@ export function mountLobby(root: HTMLElement): () => void {
     waiting.replaceChildren(h('div', { class: 'text' }, h('strong', {}, priv ? 'Your invite is ready' : 'Looking for an opponent'), h('span', {}, `${fmtTc(s.tc)} ${s.rated ? 'rated' : 'casual'}${priv ? '. Keep this page open.' : ''}`), priv && h('code', {}, url)),
       h('div', { class: 'buttons' }, ...(priv ? [button('Copy link', () => void copy(url, 'Link'), 'hot', 'copy'), ...('share' in navigator ? [button('Share', () => void share(url), '', 'share')] : [])] : []), cancel));
   }
-  const seekRow = (s: Seek) => h('button', { class: 'row', type: 'button', onclick: () => net.send({ t: 'join', id: s.id }) },
+  const seekRow = (s: Seek) => h('button', { class: 'row', type: 'button', onclick: () => net.send({ t: 'join', id: s.id }, true) },
     h('b', { class: 'tc' }, fmtTc(s.tc)), h('span', { class: 'grow' }, s.by.name, h('small', {}, `${s.by.rating}`)), h('small', {}, `${s.rated ? 'Rated' : 'Casual'}${s.color === 'random' ? '' : `, you play ${s.color === 'w' ? 'Black' : 'White'}`}`), h('span', { class: 'go' }, 'Join'));
   const gameCard = (g: LiveGame) => h('a', { class: 'card', href: `#/game/${g.id}` }, miniBoard(g.fen), h('span', { class: 'names' },
     h('span', {}, g.black.name, h('small', {}, g.black.rating)), h('span', {}, g.white.name, h('small', {}, g.white.rating)), h('small', {}, `${fmtTc(g.tc)}, move ${Math.floor(g.ply / 2) + 1}`)));
