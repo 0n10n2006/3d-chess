@@ -28,7 +28,7 @@ addEventListener('error', function (e) {
       setTimeout(again, 2000);
     });
   }, 1000 + tries * 1500);
-  if (app) app.innerHTML = '<div style="max-width:26rem;margin:30vh auto 0;padding:0 24px;font:16px/1.5 system-ui,sans-serif"><p>The game did not start. Reload the page. If that does not help, update your browser or try another one.</p><button onclick="sessionStorage.removeItem(\'chess.retry\');location.reload()" style="font:inherit;padding:12px 20px">Reload</button></div>';
+  if (app) app.innerHTML = '<div style="max-width:26rem;margin:30vh auto 0;padding:0 24px;font:16px/1.5 system-ui,sans-serif"><p>The game did not start. Reload the page. If that does not help, update your browser or try another one.</p><button onclick="try{sessionStorage.removeItem(\'chess.retry\')}catch(x){}location.reload()" style="font:inherit;padding:12px 20px">Reload</button></div>';
 }, true);
 </script>
 <style>html{background:#241c29;color:#f3ece0}</style>

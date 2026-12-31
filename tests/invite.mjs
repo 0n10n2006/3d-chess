@@ -182,6 +182,18 @@ const scenes = {
     await join(f);
     await playing(tab, f);
   },
+  async 'a connection that drops as soon as it is made comes back quickly'() {
+    await Promise.all([A, B].map(async (browser) => {
+      const p = await guest(browser);
+      await p.locator('.who-am-i b:not(:empty)').waitFor();
+      p.net.hangUp();
+      await p.waitForTimeout(3400);
+      p.net.cut = false;
+      const t = Date.now();
+      await p.locator('.offline').waitFor({ state: 'hidden' });
+      assert.ok(Date.now() - t < 5500, `took ${Date.now() - t} ms`); // the retry due then is at most 4 s away
+    }));
+  },
   async 'a double tap on an open game starts it once, with nothing on top of the board'() {
     const w = await guest(A), f = await guest(B, url, true);
     await w.locator('.who-am-i b:not(:empty)').waitFor();

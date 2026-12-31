@@ -68,6 +68,7 @@ class Net {
   /** Ping, and give up on a socket that stays silent: phones often keep dead ones "open". */
   #probe() {
     const ws = this.#ws, sent = Date.now();
+    if (!ws) return; // already reconnecting: giving up again would only push the next try back
     this.send({ t: 'ping', c: sent });
     setTimeout(() => { if (ws === this.#ws && this.#lastSeen < sent) this.#drop(); }, 5000);
   }

@@ -20,6 +20,13 @@ await Promise.all([
     await p.getByRole('link', { name: 'Puzzles' }).click(); await p.getByText('Check your connection').waitFor({ timeout: 5000 }); await p.waitForTimeout(3000);
     assert.match(await text(p), /did not load/); await p.unroute(/./); await p.getByRole('button', { name: 'Back to lobby' }).click(); await p.locator('.tile').first().waitFor(); console.log('ok signal lost while loading a page');
   })(),
+  (async () => { // the Reload button must work without storage too
+    const p = await (await b.newContext()).newPage(); let out = true;
+    await p.addInitScript(() => { for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('blocked', 'SecurityError'); } }); });
+    await p.route(/assets\/index-.*\.js/, (r) => (out ? r.fulfill({ status: 404, body: '' }) : r.continue()));
+    await p.goto(url); await p.getByRole('button', { name: 'Reload' }).waitFor({ timeout: 5000 }); out = false;
+    await p.getByRole('button', { name: 'Reload' }).click(); await p.locator('.tile').first().waitFor({ timeout: 5000 }); console.log('ok Reload with storage blocked');
+  })(),
   ...[['signal lost', (r) => r.abort('internetdisconnected')], ['host answers 502', (r) => r.fulfill({ status: 502, body: 'Bad Gateway' })]].map(async ([name, down]) => { // right after the page itself arrived
     const p = await (await b.newContext()).newPage(); let out = true, loads = 0;
     await p.addInitScript(() => localStorage.setItem('chess.settings', '{"view":"2d","anim":"off"}'));
