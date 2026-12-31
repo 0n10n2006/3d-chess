@@ -22,6 +22,7 @@ await w.getByRole('switch', { name: 'Rated' }).check();
 await w.getByRole('radio', { name: 'White' }).check();
 await w.getByRole('button', { name: 'Create link' }).click();
 await k.goto(await w.locator('.waiting code').innerText());
+await k.getByRole('button', { name: 'Join game' }).click();
 for (const p of [w, k]) await p.locator('.act:has-text("Abort")').waitFor(); // the game itself has arrived
 let n = 0;
 const play = async (sans) => {

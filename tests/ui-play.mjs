@@ -48,6 +48,7 @@ await w.getByRole('radio', { name: 'White' }).check();
 await w.getByRole('button', { name: 'Create link' }).click();
 const link = await w.locator('.waiting code').textContent();
 await b.goto(link);
+await b.getByRole('button', { name: 'Join game' }).click();
 for (const p of [w, b]) await p.locator('.game .stage:not(.loading)').waitFor();
 assert.match(b.url(), /#\/game\//);
 step('invite link');

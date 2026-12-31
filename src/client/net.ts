@@ -78,6 +78,8 @@ class Net {
     };
   }
   #receive(m: ServerMsg) {
+    // Somebody took our challenge while we were cut off, for example in the app the link was sent from.
+    const missed = m.t === 'welcome' && this.seek ? m.activeGame : undefined;
     if (m.t === 'welcome') {
       saveToken(m.token);
       this.me = m.me;
@@ -103,6 +105,7 @@ class Net {
     if (m.t === 'start') this.activeGame = m.gameId;
     for (const f of [...this.#msg]) f(m);
     if (m.t === 'welcome') { for (const f of [...this.#status]) f(true); for (const f of [...this.#ready]) f(); }
+    if (missed) this.#receive({ t: 'start', gameId: missed });
   }
 }
 export const net = new Net();

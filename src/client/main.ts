@@ -29,9 +29,16 @@ function page(root: HTMLElement, title: string) {
   return body;
 }
 
+/** Only a tap takes the seat: messaging apps open links by themselves for previews, and would join in the friend's place. */
 function join(root: HTMLElement, id: string): Dispose {
-  root.append(h('div', { class: 'missing', role: 'status' }, h('p', {}, 'Joining the game')));
-  const off = [net.on((m) => { if (m.t === 'error') message(root, m.message); }), net.onReady(() => net.send({ t: 'join', id }))];
+  let wanted = false;
+  const ask = () => { if (wanted) net.send({ t: 'join', id }); };
+  root.append(h('div', { class: 'missing' }, h('p', {}, 'You are invited to a game of chess'), button('Join game', () => {
+    wanted = true;
+    root.replaceChildren(h('div', { class: 'missing', role: 'status' }, h('p', {}, 'Joining the game')));
+    ask();
+  }, 'hot')));
+  const off = [net.on((m) => { if (m.t === 'error' && wanted) message(root, m.message); }), net.onReady(ask)];
   return () => off.forEach((f) => f());
 }
 
