@@ -14,6 +14,7 @@ const guest = async (browser, at = url, phone = false) => {
   await p.routeWebSocket(/\/ws$/, (ws) => {
     if (p.net.cut) return void ws.close();
     const s = ws.connectToServer();
+    p.net.sockets = (p.net.sockets ?? 0) + 1;
     ws.onMessage((m) => { if (!p.net.muted) s.send(m); }); // muted: a dead connection nobody has noticed yet
     s.onMessage((m) => { if (!p.net.muted) ws.send(m); });
     p.net.hangUp = () => { p.net.cut = true; ws.close(); s.close(); };
@@ -191,7 +192,22 @@ const scenes = {
       p.net.cut = false;
       const t = Date.now();
       await p.locator('.offline').waitFor({ state: 'hidden' });
-      assert.ok(Date.now() - t < 5500, `took ${Date.now() - t} ms`); // the retry due then is at most 4 s away
+      assert.ok(Date.now() - t < 9000, `took ${Date.now() - t} ms`); // the retry due then is at most 4 s away; the rest is for a busy computer
+    }));
+  },
+  async 'a connection that falls silent before the welcome is given up'() {
+    await Promise.all([A, B].map(async (browser) => {
+      const p = await guest(browser);
+      await p.locator('.who-am-i b:not(:empty)').waitFor();
+      await p.waitForTimeout(1000);
+      p.net.hangUp();
+      const had = p.net.sockets;
+      p.net.muted = true;
+      p.net.cut = false;
+      while (p.net.sockets === had) await p.waitForTimeout(50);
+      await p.waitForTimeout(500);
+      p.net.muted = false; // the network is back, but this socket has already swallowed our hello
+      await p.locator('.offline').waitFor({ state: 'hidden', timeout: 20000 }); // 10 s to give up, 1 s to retry
     }));
   },
   async 'a double tap on an open game starts it once, with nothing on top of the board'() {

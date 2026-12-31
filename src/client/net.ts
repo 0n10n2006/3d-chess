@@ -24,7 +24,6 @@ class Net {
   #samples: { rtt: number; offset: number }[] = [];
   #offset = 0;
   #lastSeen = 0;
-  #opened = 0;
   #actedAt = 0;
   #heardAt = 0; // last message on the connection before this one
   /** What to say if the server no longer knows our challenge. */
@@ -41,10 +40,7 @@ class Net {
     document.addEventListener('visibilitychange', wake);
     addEventListener('online', wake);
     addEventListener('pageshow', wake);
-    setInterval(() => {
-      if (this.#ws?.readyState === WebSocket.CONNECTING && Date.now() - this.#opened > 10_000) this.#drop();
-      else if (this.online) this.#probe();
-    }, 15_000);
+    setInterval(() => { if (this.online) this.#probe(); }, 15_000);
   }
   now() { return Date.now() + this.#offset; }
   /** False if it could not be sent. `action`: tell the player if it may have been lost. */
@@ -88,9 +84,13 @@ class Net {
   #connect() {
     clearTimeout(this.#retry);
     if (this.#ws && this.#ws.readyState <= WebSocket.OPEN) return;
-    this.#opened = Date.now();
     const ws = (this.#ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
+    // Ten seconds to open and ten more for the welcome. After that, #probe watches over it.
+    const giveUp = () => { if (ws === this.#ws && !this.online) this.#drop(); };
+    let limit = setTimeout(giveUp, 10_000);
     ws.onopen = () => {
+      clearTimeout(limit);
+      limit = setTimeout(giveUp, 10_000);
       this.send({ t: 'hello', token: readToken() });
       if (this.#cancelled) this.send({ t: 'unseek', id: this.#cancelled }); // the first thing after hello, before anybody can be matched with us
     };
