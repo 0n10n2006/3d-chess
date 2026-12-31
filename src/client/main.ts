@@ -20,7 +20,7 @@ const hooks: GameHooks = {
 
 function message(root: HTMLElement, text: string) {
   const back = button('Back to lobby', () => go('#/'), 'hot');
-  root.replaceChildren(h('div', { class: 'missing' }, h('p', { role: 'alert' }, text), back));
+  root.replaceChildren(h('div', { class: 'missing' }, h('p', { role: 'alert' }, text), net.activeGame ? button('Resume your game', () => go(`#/game/${net.activeGame}`)) : '', back));
   back.focus({ preventScroll: true });
 }
 /** A page with a title bar, for screens other people write. */
@@ -102,7 +102,8 @@ let dispose: Dispose | undefined;
 function route() {
   dispose?.();
   document.querySelectorAll('dialog').forEach((d) => d.close());
-  const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name = '', id = ''] = path!.split('/');
+  const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name = '', rest = ''] = path!.split('/');
+  const id = /^[\w-]*/.exec(rest)![0]; // apps often add the full stop that followed a link
   const root = h('main', {});
   app.replaceChildren(root);
   scrollTo(0, 0);
@@ -119,7 +120,7 @@ addEventListener('hashchange', route);
 // So does opening the site while a game waits: a phone may have closed the page in the meantime.
 let greeted = false;
 net.on((m) => {
-  if (m.t === 'welcome' && !greeted) { greeted = true; if (m.activeGame && /^$|^#\/?$|^#\/join\//.test(location.hash)) location.replace(`#/game/${m.activeGame}`); }
+  if (m.t === 'welcome' && !greeted) { greeted = true; if (m.activeGame && ['', '#', '#/', `#/join/${m.activeGame}`].includes(location.hash)) location.replace(`#/game/${m.activeGame}`); }
   if (m.t === 'start') { if (location.hash.startsWith('#/join')) location.replace(`#/game/${m.gameId}`); else go(`#/game/${m.gameId}`); }
 });
 const offline = h('div', { class: 'offline', role: 'status', hidden: true }, 'Connection lost. Reconnecting');

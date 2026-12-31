@@ -27,7 +27,7 @@ export interface Options {
   onKnock?: () => void;
 }
 
-const MAX_LAG = 250, LOBBY_MS = 500, INVITE_MS = 30 * 60_000, KEEP_GAME_MS = 10 * 60_000, KEEP_USER_MS = 3_600_000;
+const MAX_LAG = 250, LOBBY_MS = 500, INVITE_MS = 30 * 60_000, SEARCH_MS = 60_000, REMATCH_MS = 15_000, KEEP_GAME_MS = 10 * 60_000, KEEP_USER_MS = 3_600_000;
 const NEW_RATING = { rating: 1200, ratedGames: 0 };
 const MAX_CONNS = 5000, MAX_BUFFERED = 1_000_000, MAX_OPEN_GAMES = 8;
 
@@ -79,7 +79,6 @@ export async function createApp(opts: Options) {
   const conns = new Set<Conn>(), lobby = new Set<Conn>();
   const usersById = new Map<string, User>(), usersByHash = new Map<string, User>();
   const rooms = new Map<string, Room>(), seeks = new Map<string, OpenSeek>();
-  const usedSeeks = new Map<string, string>(); // seek id -> game id, so a second tap or an old link finds the game
   const perIp = new Map<string, number>(), guestsPerIp = new Map<string, Bucket>();
   let closing = false;
 
@@ -119,7 +118,7 @@ export async function createApp(opts: Options) {
     });
     let online = 0;
     for (const u of usersById.values()) if (u.conns.size) online++;
-    return JSON.stringify({ t: 'lobby', seeks: [...seeks.values()].filter((s) => !s.private).slice(-100).map(seekView), games, online } satisfies ServerMsg);
+    return JSON.stringify({ t: 'lobby', seeks: [...seeks.values()].filter((s) => !s.private && s.owner.conns.size).slice(-100).map(seekView), games, online } satisfies ServerMsg);
   };
   const lobbyChanged = () => {
     if (lobbyTimer || closing) return;
@@ -198,11 +197,11 @@ export async function createApp(opts: Options) {
     if (at !== null) r.cancelTimer = time.after(Math.max(0, at - time.now()), () => { game.tick(time.now()); settle(r); });
   }
 
-  function startGame(w: User, b: User, tc: TimeControl, rated: boolean, invite = false) {
+  function startGame(w: User, b: User, tc: TimeControl, rated: boolean, id = newId(8), invite = false) {
     dropSeek(w, false);
     dropSeek(b, false);
     const now = time.now();
-    const game = new Game(host, now, { id: newId(8), white: publicPlayer(w), black: publicPlayer(b), tc, rated, startedAt: now },
+    const game = new Game(host, now, { id, white: publicPlayer(w), black: publicPlayer(b), tc, rated, startedAt: now },
       { w: w.conns.size > 0, b: b.conns.size > 0 }, invite);
     const r = addRoom(game);
     w.game = b.game = game.id;
@@ -232,10 +231,16 @@ export async function createApp(opts: Options) {
     sendAll(owner.conns, { t: 'seeking', seek: seekView(s), private: isPrivate });
     lobbyChanged();
   }
+  /** The open challenge that suits `u` best. Those whose owner is cut off are paused. */
+  function findSeek(u: User, tc: TimeControl, rated: boolean): OpenSeek | undefined {
+    const gap = (s: OpenSeek) => Math.abs(s.owner.rating - u.rating);
+    return [...seeks.values()].filter((s) => !s.private && s.owner !== u && s.owner.conns.size && s.tc.base === tc.base && s.tc.inc === tc.inc && s.rated === rated)
+      .sort((a, b) => gap(a) - gap(b))[0]; // stable, so the longest wait wins ties
+  }
   function takeSeek(s: OpenSeek, joiner: User) {
     const ownerColor = s.color === 'random' ? (randomInt(2) ? 'w' : 'b') : s.color;
     const [w, b] = ownerColor === 'w' ? [s.owner, joiner] : [joiner, s.owner];
-    usedSeeks.set(s.id, startGame(w, b, s.tc, s.rated, s.private).id);
+    startGame(w, b, s.tc, s.rated, s.id, s.private); // the same id, so a second tap or an old link finds the game
   }
 
   // --- people ---
@@ -296,6 +301,11 @@ export async function createApp(opts: Options) {
     send(c, { t: 'welcome', token: token!, me: publicPlayer(user), now: time.now(), ...(user.game && { activeGame: user.game }) });
     const s = user.seek && seeks.get(user.seek);
     if (s) {
+      // Somebody may have started the same search meanwhile. Wait a moment: a cancel pressed while cut off comes first.
+      if (s.cancelExpiry && !s.private && s.color === 'random') time.after(1000, () => {
+        const best = seeks.get(s.id) === s && user.conns.size && findSeek(user, s.tc, s.rated);
+        if (best) takeSeek(best, user);
+      });
       s.cancelExpiry?.();
       s.cancelExpiry = null;
       send(c, { t: 'seeking', seek: seekView(s), private: s.private });
@@ -315,11 +325,15 @@ export async function createApp(opts: Options) {
     if (!u || closing) return;
     u.conns.delete(c);
     u.seenAt = time.now();
-    for (const r of c.rooms) { r.conns.delete(c); presenceSoon(r); }
+    for (const r of c.rooms) {
+      r.conns.delete(c);
+      presenceSoon(r);
+      const color = r.game.colorOf(u.id);
+      if (color && r.game.result) time.after(REMATCH_MS, () => endRematch(r, color));
+    }
     if (u.conns.size) return;
     const s = u.seek && seeks.get(u.seek);
-    if (s && s.private) s.cancelExpiry = time.after(INVITE_MS, () => dropSeek(u, true));
-    else dropSeek(u, false);
+    if (s) s.cancelExpiry = time.after(s.private ? INVITE_MS : SEARCH_MS, () => dropSeek(u, true));
     setPresence(u);
     lobbyChanged();
   }
@@ -351,14 +365,18 @@ export async function createApp(opts: Options) {
   function leave(c: Conn, r: Room) {
     if (!r.conns.delete(c)) return;
     c.rooms.delete(r);
-    const { game } = r, color = game.colorOf(c.user!.id);
-    if (!color) { presenceSoon(r); lobbyChanged(); return; }
-    if (!game.offers.rematch || atBoard(r, color)) return;
+    const color = r.game.colorOf(c.user!.id);
+    if (color) endRematch(r, color); else { presenceSoon(r); lobbyChanged(); }
+  }
+  const atBoard = (r: Room, color: Color) => [...r.conns].some((c) => r.game.colorOf(c.user!.id) === color);
+  /** Withdraws a rematch offer if this side is no longer there to make or answer it. */
+  function endRematch(r: Room, color: Color) {
+    const { game } = r;
+    if (closing || !game.offers.rematch || atBoard(r, color)) return;
     if (game.offers.rematch !== color) for (const x of r.conns) if (game.colorOf(x.user!.id)) fail(x, 'opponent-gone');
     game.offers = {};
     sendAll(r.conns, { t: 'offers', gameId: game.id, offers: {} });
   }
-  const atBoard = (r: Room, color: Color) => [...r.conns].some((c) => r.game.colorOf(c.user!.id) === color);
 
   async function history(c: Conn, u: User) {
     const saved = await store.history(u.id), ids = new Set(saved.map((g) => g.id));
@@ -439,18 +457,15 @@ export async function createApp(opts: Options) {
         return;
       case 'quick': {
         if (u.game) return fail(c, 'busy');
-        const gap = (s: OpenSeek) => Math.abs(s.owner.rating - u.rating);
-        const fits = [...seeks.values()].filter((s) =>
-          !s.private && s.owner !== u && s.tc.base === m.tc.base && s.tc.inc === m.tc.inc && s.rated === m.rated);
-        const best = fits.sort((a, b) => gap(a) - gap(b))[0]; // stable, so the longest wait wins ties
+        const best = findSeek(u, m.tc, m.rated);
         return best ? takeSeek(best, u) : addSeek(u, m.tc, m.rated, 'random', false);
       }
       case 'seek': return u.game ? fail(c, 'busy') : addSeek(u, m.tc, m.rated, m.color, m.private);
       case 'unseek': return dropSeek(u, true);
       case 'join': {
-        const s = seeks.get(m.id), started = usedSeeks.get(m.id);
-        if (started && rooms.get(started)?.game.colorOf(u.id)) return send(c, { t: 'start', gameId: started });
-        if (!s) return fail(c, 'seek-gone');
+        const s = seeks.get(m.id);
+        if (rooms.get(m.id)?.game.colorOf(u.id)) return send(c, { t: 'start', gameId: m.id });
+        if (!s || (!s.private && !s.owner.conns.size)) return fail(c, 'seek-gone');
         if (s.owner === u) return fail(c, 'own-seek');
         return u.game ? fail(c, 'busy') : takeSeek(s, u);
       }
@@ -540,7 +555,6 @@ export async function createApp(opts: Options) {
   const sweep = () => {
     const now = time.now();
     for (const [id, r] of rooms) if (r.game.result && !r.conns.size && now - r.game.endedAt > KEEP_GAME_MS) rooms.delete(id);
-    for (const [seek, game] of usedSeeks) if (!rooms.has(game)) usedSeeks.delete(seek);
     for (const [ip, b] of guestsPerIp) if (b.full) guestsPerIp.delete(ip);
     // Memory is ahead of the database while writes are pending, so nobody is forgotten until it catches up.
     if (writer.idle) for (const u of usersById.values()) {
@@ -568,7 +582,7 @@ export async function createApp(opts: Options) {
     }
     for (const i of await store.invites()) {
       const row = await store.player({ id: i.owner }), owner = row && addUser(row);
-      if (!owner || owner.game || owner.seek) { writer.put(`seek:${i.id}`, () => store.dropInvite(i.id)); continue; }
+      if (!owner || owner.game || owner.seek || await store.game(i.id)) { writer.put(`seek:${i.id}`, () => store.dropInvite(i.id)); continue; }
       seeks.set(i.id, { ...i, owner, private: true, cancelExpiry: time.after(INVITE_MS, () => dropSeek(owner, true)) });
       owner.seek = i.id;
     }

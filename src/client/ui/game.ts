@@ -303,6 +303,7 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
   }
 
   function load(game: GameSnapshot) {
+    root.querySelector('.missing')?.remove();
     clearInterval(finale);
     const before = events.length ? events.at(-1)!.fen : null;
     g = game;

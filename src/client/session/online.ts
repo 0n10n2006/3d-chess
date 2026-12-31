@@ -66,8 +66,8 @@ export function reduce(s: Local, m: ServerMsg): Effects {
     if (g.result && !cur.result) events.push({ t: 'end', game: g });
     return done();
   }
-  // Before the game has arrived, only these mean that it never will. Others belong to whatever was pressed earlier.
-  if (m.t === 'error' && !cur && m.code !== 'no-game' && m.code !== 'internal') return done();
+  // Before the game has arrived, these belong to something pressed earlier. Any other means that it will not come.
+  if (m.t === 'error' && !cur && ['busy', 'seek-gone', 'own-seek', 'opponent-gone', 'unavailable', 'client'].includes(m.code)) return done();
   if (m.t === 'error') { events.push({ t: 'error', message: m.message }); return done(); }
   if (m.t === 'start') { if (m.gameId !== s.id && cur?.result) events.push({ t: 'goto', gameId: m.gameId }); return done(); }
   if (!cur || !('gameId' in m) || m.gameId !== s.id) return done();

@@ -6,7 +6,7 @@ let memory: string | undefined;
 const readToken = () => { try { return memory ?? sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY) ?? undefined; } catch { return memory; } };
 const saveToken = (t: string) => { memory = t; try { sessionStorage.setItem(KEY, t); localStorage.setItem(KEY, t); } catch { /* private mode: this visit only */ } };
 /** Things a person does once and expects to have happened. Everything else is asked for again after a reconnect. */
-const ACTIONS: ClientMsg['t'][] = ['offer', 'resign', 'abort', 'chat', 'unseek', 'rename'];
+const ACTIONS: ClientMsg['t'][] = ['offer', 'resign', 'abort', 'chat', 'rename'];
 
 /** One socket for the whole app. Nothing is queued while offline: whoever needs state asks again in `onReady`. */
 class Net {
@@ -27,7 +27,9 @@ class Net {
   #opened = 0;
   #actedAt = 0;
   #heardAt = 0; // last message on the connection before this one
-  #inviteGone = false;
+  /** What to say if the server no longer knows our challenge. */
+  #gone = '';
+  #cancelled = false;
 
   start() {
     this.#connect();
@@ -47,7 +49,11 @@ class Net {
   /** False if it could not be sent. */
   send(m: ClientMsg): boolean {
     const action = ACTIONS.includes(m.t);
-    if (this.#ws?.readyState !== WebSocket.OPEN) { if (action) this.#warn('You are offline, so that was not sent. Try again in a moment.'); return false; }
+    if (this.#ws?.readyState !== WebSocket.OPEN) {
+      if (m.t === 'unseek') { this.#cancelled = true; this.#receive({ t: 'unseeked' }); } // told to the server first thing on return
+      if (action) this.#warn('You are offline, so that was not sent. Try again in a moment.');
+      return false;
+    }
     this.#ws.send(JSON.stringify(m));
     if (action) this.#actedAt = Date.now();
     return true;
@@ -83,7 +89,11 @@ class Net {
     if (this.#ws && this.#ws.readyState <= WebSocket.OPEN) return;
     this.#opened = Date.now();
     const ws = (this.#ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
-    ws.onopen = () => this.send({ t: 'hello', token: readToken() });
+    ws.onopen = () => {
+      this.send({ t: 'hello', token: readToken() });
+      if (this.#cancelled) this.send({ t: 'unseek' });
+      this.#cancelled = false;
+    };
     ws.onclose = () => { if (ws === this.#ws) { this.#ws = null; this.#lost(); } };
     ws.onmessage = (e) => {
       if (ws !== this.#ws) return;
@@ -106,7 +116,7 @@ class Net {
       this.online = true;
       for (let i = 0; i < 3; i++) setTimeout(() => this.#probe(), i * 400);
     } else if (m.t === 'me') this.me = m.me;
-    else if (m.t === 'seeking') { this.seek = { seek: m.seek, private: m.private }; this.#inviteGone = false; }
+    else if (m.t === 'seeking') { this.seek = { seek: m.seek, private: m.private }; this.#gone = ''; }
     else if (m.t === 'unseeked' || m.t === 'start') this.seek = null;
     else if (m.t === 'pong') {
       const rtt = Date.now() - m.c;
@@ -120,16 +130,12 @@ class Net {
     if (m.t === 'start') this.activeGame = m.gameId;
     this.#emit(m);
     // A challenge that still stands is announced right after the welcome, so by the first pong we know.
-    if (m.t === 'pong' && this.#inviteGone) { this.#inviteGone = false; this.#warn('Your invite is no longer open. Create a new one to play.'); }
+    if (m.t === 'pong' && this.#gone) { this.#warn(this.#gone); this.#gone = ''; }
     if (m.t === 'welcome') { for (const f of [...this.#status]) f(true); for (const f of [...this.#ready]) f(); }
     if (m.t !== 'welcome' || !known) return;
     // Back after a lost connection. A game may have begun meanwhile: our invite was taken, or our rematch accepted.
     if (m.activeGame) { if (m.activeGame !== before) this.#receive({ t: 'start', gameId: m.activeGame }); }
-    else if (sought?.private) this.#inviteGone = true;
-    else if (sought) { // the server drops open challenges with the connection, so look again
-      const { tc, rated, color } = sought.seek;
-      this.send(color === 'random' ? { t: 'quick', tc, rated } : { t: 'seek', tc, rated, color, private: false });
-    }
+    else if (sought) this.#gone = sought.private ? 'Your invite is no longer open. Create a new one to play.' : 'Your search for an opponent has ended. Start a new one to play.';
     if (this.#actedAt > this.#heardAt) this.#warn('The connection dropped. Check that your last action went through.');
     this.#actedAt = 0;
   }

@@ -372,18 +372,20 @@ describe('lobby', () => {
     await a.next('seeking');
     s.time.advance(500);
     expect((await viewer.next('lobby')).seeks.map((x) => x.by.id)).toEqual([a.me.id]);
-    a.ws.terminate(); // an open seek dies with its owner's last connection
+    a.ws.terminate(); // an open seek is hidden once its owner is cut off
     await a.closed();
     await expect.poll(async () => { s.time.advance(500); await viewer.sync(); return viewer.raw.at(-2); }).toContain('"seeks":[]');
     for (let i = 0; i < 20; i++) b.send({ t: 'rename', name: `Name ${i}` });
     await b.sync();
+    s.time.advance(500);
+    await viewer.sync();
+    expect(viewer.raw.join()).not.toContain(secret); // whoever knows it can take the seat; afterwards it is only the game's id
     const before = viewer.raw.length;
     viewer.send({ t: 'join', id: secret });
     const { gameId } = await viewer.next('start');
     s.time.advance(500);
     expect((await viewer.next('lobby')).games.map((g) => g.id)).toEqual([gameId]);
     expect(viewer.raw.slice(before).filter((m) => m.startsWith('{"t":"lobby"'))).toHaveLength(1);
-    expect(viewer.raw.join()).not.toContain(secret);
   });
 
   it('updates someone who rejoined the lobby even if it looks as it did before they left', async () => {
@@ -468,6 +470,82 @@ describe('lobby', () => {
     const first = await friend.next('start');
     expect(await friend.next('start')).toEqual(first);
     expect((await friend.sync()).filter((m) => m.t === 'error')).toEqual([]);
+  });
+
+  it('gives a game the id of its challenge, so an old link finds only its own game, even after a restart', async () => {
+    const store = new MemoryStore(), one = await server({ store }), owner = await one.connect(), friend = await one.connect();
+    owner.send({ t: 'seek', tc: untimed, rated: false, color: 'w', private: true });
+    const { id } = (await owner.next('seeking')).seek;
+    friend.send({ t: 'join', id });
+    expect((await friend.next('start')).gameId).toBe(id);
+    await one.app.close();
+    const two = await server({ store }), back = await two.connect(friend.token), y = await two.connect(), stranger = await two.connect();
+    back.send({ t: 'join', id });
+    expect((await back.next('start')).gameId).toBe(id);
+    stranger.send({ t: 'join', id });
+    expect((await stranger.next('error')).code).toBe('seek-gone');
+    y.send({ t: 'seek', tc: MIN5, rated: false, color: 'w', private: true });
+    back.send({ t: 'join', id: (await y.next('seeking')).seek.id });
+    expect((await back.next('error')).code).toBe('busy');
+  });
+
+  it('pauses a search while its owner is cut off: hidden, resumed on return, and never after a cancel', async () => {
+    const s = await server(), a = await s.connect(), b = await s.connect(), quick = { t: 'quick', tc: MIN5, rated: true } as const;
+    const drop = async (c: Client) => { c.ws.terminate(); await c.closed(); await b.sync(); };
+    a.send(quick);
+    const { id } = (await a.next('seeking')).seek;
+    await drop(a);
+    b.send({ t: 'join', id });
+    expect((await b.next('error')).code).toBe('seek-gone');
+    b.send(quick); // nobody to play yet, so both are waiting now
+    await b.next('seeking');
+    const again = await s.connect(a.token);
+    expect((await again.next('seeking')).seek.id).toBe(id);
+    s.time.advance(1000);
+    const { gameId } = await b.next('start');
+    expect((await again.next('start')).gameId).toBe(gameId);
+    again.send({ t: 'abort', gameId });
+    await again.sync();
+    await b.sync();
+
+    again.send(quick);
+    await again.next('seeking');
+    await drop(again);
+    b.send(quick);
+    await b.next('seeking');
+    const third = await s.connect(a.token);
+    third.send({ t: 'unseek' }); // pressed while cut off
+    await third.next('unseeked');
+    s.time.advance(5000);
+    expect((await b.sync()).filter((m) => m.t === 'start')).toEqual([]);
+
+    third.send({ t: 'seek', tc: untimed, rated: true, color: 'w', private: false });
+    await third.next('seeking');
+    await drop(third);
+    s.time.advance(60_000);
+    const late = await s.connect(a.token);
+    expect((await late.sync()).filter((m) => m.t === 'seeking')).toEqual([]);
+  });
+
+  it('ends a rematch offer when the opponent closes the page, but not for a short loss of signal', async () => {
+    const s = await server(), { w, b, id } = await s.pair();
+    w.send({ t: 'resign', gameId: id });
+    await b.next('ended');
+    w.send({ t: 'offer', gameId: id, kind: 'rematch', action: 'offer' });
+    await w.next('offers');
+    b.ws.terminate();
+    await b.closed();
+    await w.sync();
+    s.time.advance(10_000);
+    const back = await s.connect(b.token);
+    expect((await back.open(id)).offers).toEqual({ rematch: 'w' });
+    s.time.advance(10_000);
+    expect((await w.sync()).filter((m) => m.t === 'offers')).toEqual([]);
+    back.ws.terminate();
+    await back.closed();
+    await w.sync();
+    s.time.advance(15_000);
+    expect((await w.next('offers')).offers).toEqual({});
   });
 
   it('keeps invites across a restart, until they are used or cancelled', async () => {

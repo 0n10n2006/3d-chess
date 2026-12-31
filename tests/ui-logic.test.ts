@@ -121,7 +121,7 @@ describe('optimistic play', () => {
   it('is not stopped by an unrelated error while the game is loading', () => {
     const s: Local = { id: 'g', game: null, pending: 0, resync: false };
     expect(kinds(reduce(s, { t: 'error', code: 'seek-gone', message: '' }))).toEqual([]);
-    expect(kinds(reduce(s, { t: 'error', code: 'no-game', message: '' }))).toEqual(['error']);
+    for (const code of ['no-game', 'bad-message', 'internal']) expect(kinds(reduce(s, { t: 'error', code, message: '' }))).toEqual(['error']);
   });
   it('reports the end once', () => {
     const s = local(snap('e2e4')), result = { winner: 'w', reason: 'resign' } as const;

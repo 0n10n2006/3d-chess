@@ -85,6 +85,48 @@ const scenes = {
     await playing(w);
     if (process.env.SHOTS) await w.screenshot({ path: `${process.env.SHOTS}/first-move.png` });
   },
+  async 'an invite never opens some other game, and a full stop after a link does no harm'() {
+    const x = await guest(A), f = await guest(B, await invite(x), true);
+    await join(f);
+    await playing(x, f);
+    const old = f.url(), y = await guest(A), link = await invite(y);
+    await f.goto('about:blank'); await f.goto(link + '.');
+    await join(f);
+    await f.getByText('Finish your current game first.').waitFor();
+    await f.getByRole('button', { name: 'Resume your game' }).click();
+    await playing(f);
+    assert.equal(f.url(), old);
+    await f.getByRole('button', { name: 'Abort' }).click();
+    await f.locator('.notice.end').waitFor();
+    await f.goto('about:blank'); await f.goto(link + '.');
+    await join(f);
+    await playing(y, f);
+    await f.goto('about:blank'); await f.goto(y.url() + '.');
+    await playing(f);
+  },
+  async 'a search cancelled while cut off stays cancelled, one that was not goes on'() {
+    const w = await guest(A), k = await guest(B);
+    for (const p of [w, k]) await p.locator('.who-am-i b:not(:empty)').waitFor();
+    const tile = (p) => p.locator('.tile', { hasText: '15+10' });
+    await tile(w).click();
+    await w.getByText('Looking for an opponent').waitFor();
+    w.net.hangUp();
+    await w.locator('.offline').waitFor();
+    await w.locator('.waiting').getByRole('button', { name: 'Cancel' }).click();
+    await w.locator('.waiting').waitFor({ state: 'hidden' });
+    await tile(k).click();
+    await k.getByText('Looking for an opponent').waitFor();
+    w.net.cut = false;
+    await w.locator('.offline').waitFor({ state: 'hidden' });
+    await w.waitForTimeout(2000);
+    for (const p of [w, k]) assert.doesNotMatch(p.url(), /game/);
+    k.net.hangUp();
+    await k.locator('.offline').waitFor();
+    await tile(w).click();
+    await w.getByText('Looking for an opponent').waitFor();
+    k.net.cut = false;
+    await playing(w, k);
+  },
   async 'a double tap on an open game starts it once, with nothing on top of the board'() {
     const w = await guest(A), f = await guest(B, url, true);
     await w.locator('.who-am-i b:not(:empty)').waitFor();
