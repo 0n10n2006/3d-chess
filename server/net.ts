@@ -42,16 +42,6 @@ export function clientIp(req: IncomingMessage): string | null {
   return network(client && isIP(client) && !PRIVATE.test(client) ? client : edge);
 }
 
-/** Browsers always send Origin, and pages cannot forge Host or X-Forwarded-Host. Ports and scheme change behind proxies. */
-export function sameOrigin(req: IncomingMessage): boolean {
-  const { origin } = req.headers;
-  if (origin === undefined) return true; // not a browser
-  const name = (url: string) => { try { return new URL(url).hostname; } catch { return null; } };
-  const from = name(origin);
-  const hosts = [req.headers.host, ...String(req.headers['x-forwarded-host'] ?? '').split(',')];
-  return !!from && hosts.some((h) => h && name(`http://${h.trim()}`) === from);
-}
-
 export class Bucket {
   private left: number;
   private at: number;

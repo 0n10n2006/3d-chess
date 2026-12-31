@@ -5,7 +5,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, Color, GameResult, Player, Seek, ServerMsg, TimeControl } from '../src/shared/protocol.ts';
 import { eloDelta, Game, type GameHost } from './game.ts';
-import { Bucket, clientIp, sameOrigin } from './net.ts';
+import { Bucket, clientIp } from './net.ts';
 import { staticHandler } from './static.ts';
 import { errorText, HISTORY_LIMIT, toHistory, Writer, type Store, type StoredPlayer } from './store.ts';
 import { realTime, type Time } from './time.ts';
@@ -517,7 +517,7 @@ export async function createApp(opts: Options) {
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const refuse = (status: string) => { socket.on('error', () => {}); socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
     if (req.url?.split('?')[0] !== '/ws') return refuse('404 Not Found');
-    if (!sameOrigin(req)) return refuse('403 Forbidden');
+    // Origin is not checked: the host's proxy hides our public address, and the guest token is no cookie, so other sites cannot use it.
     const ip = clientIp(req);
     if (!started) opts.onKnock?.();
     if (!started || closing || conns.size >= MAX_CONNS) return refuse('503 Service Unavailable');
