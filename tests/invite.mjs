@@ -14,6 +14,7 @@ const guest = async (browser, at = url, phone = false) => {
   await p.routeWebSocket(/\/ws$/, (ws) => {
     if (p.net.cut) return void ws.close();
     const s = ws.connectToServer();
+    s.onMessage((m) => { if (!p.net.muted) ws.send(m); });
     p.net.hangUp = () => { p.net.cut = true; ws.close(); s.close(); };
   });
   await p.goto(at);
@@ -65,14 +66,68 @@ const scenes = {
     const w = await guest(A), link = await invite(w), f = await guest(B, link);
     await join(f);
     await playing(w, f);
-    await f.goto('about:blank'); await f.goto(link); await join(f);
+    await f.goto('about:blank'); await f.goto(link);
     await playing(f);
     const x = await guest(B, link);
     await join(x);
     await x.getByText('That challenge is no longer open.').waitFor();
     const tab = await w.context().newPage();
-    await tab.goto(link); await tab.getByRole('button', { name: 'Join game' }).click();
+    await tab.goto(link);
     await playing(tab);
+  },
+  async 'the inviter reloads after the friend joined and lands on the board, not in the lobby'() {
+    const w = await guest(A, url, true), link = await invite(w), f = await guest(B, link);
+    w.net.hangUp();
+    await join(f);
+    await playing(f);
+    w.net.cut = false;
+    await w.goto('about:blank'); await w.goto(url);
+    await playing(w);
+    if (process.env.SHOTS) await w.screenshot({ path: `${process.env.SHOTS}/first-move.png` });
+  },
+  async 'a double tap on an open game starts it once, with nothing on top of the board'() {
+    const w = await guest(A), f = await guest(B, url, true);
+    await w.locator('.who-am-i b:not(:empty)').waitFor();
+    await w.getByRole('button', { name: 'Create open game' }).click();
+    await w.getByRole('radio', { name: 'White' }).check();
+    await w.getByRole('button', { name: 'Create game' }).click();
+    const name = await w.locator('.who-am-i span').innerText();
+    await f.locator('.row', { hasText: name }).dblclick();
+    await playing(w, f);
+    await f.waitForTimeout(800);
+    assert.equal(await f.locator('.missing').count(), 0);
+  },
+  async 'offline: chat text is kept, a resignation is not swallowed, a premove survives, a rematch is not missed'() {
+    const w = await guest(A), link = await invite(w), f = await guest(B, link);
+    await join(f);
+    await playing(w, f);
+    await type(w, 'e4'); await ply(f, 1); await type(f, 'e5'); await ply(w, 2); await type(w, 'Nf3'); await ply(f, 3);
+    w.net.hangUp();
+    await w.locator('.offline').waitFor();
+    await w.getByLabel('Message').fill('hello'); await w.keyboard.press('Enter');
+    await w.getByText('You are offline, so that was not sent').first().waitFor();
+    assert.equal(await w.getByLabel('Message').inputValue(), 'hello');
+    await w.getByRole('button', { name: 'Resign' }).click();
+    await w.locator('.notice').getByRole('button', { name: 'Resign' }).click();
+    await w.getByText('You are offline, so that was not sent').first().waitFor();
+    const at = async (sq) => { const r = await w.locator('.b2:not(.mini)').boundingBox(), u = r.width / 8; return [r.x + (sq.charCodeAt(0) - 96.5) * u, r.y + (8.5 - sq[1]) * u]; };
+    await w.mouse.click(...await at('f1')); await w.mouse.click(...await at('c4'));
+    assert.equal(await w.locator('.under .pre').count(), 2);
+    await type(f, 'Nc6');
+    w.net.cut = false;
+    await ply(f, 5);
+    await w.getByRole('button', { name: 'Resign' }).click();
+    await w.locator('.notice').getByRole('button', { name: 'Resign' }).click();
+    for (const p of [w, f]) await p.locator('.notice.end').waitFor();
+    const old = w.url();
+    await w.getByRole('button', { name: 'Rematch' }).first().click();
+    await f.getByRole('button', { name: 'Accept' }).waitFor();
+    w.net.muted = true; // the phone falls silent: the server still believes it is there
+    await f.getByRole('button', { name: 'Accept' }).click();
+    await f.waitForURL((u) => String(u) !== old);
+    w.net.hangUp(); w.net.muted = w.net.cut = false;
+    await w.waitForURL((u) => String(u) !== old);
+    assert.equal(w.url(), f.url());
   },
 };
 const out = await Promise.all(Object.entries(scenes).map(async ([name, run]) => {

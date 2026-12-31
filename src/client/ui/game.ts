@@ -54,7 +54,7 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
 
   // --- chat ---
   const lines = h('ul', { class: 'lines' }), say = h('input', { type: 'text', maxlength: 200, placeholder: 'Say something', 'aria-label': 'Message', autocomplete: 'off', enterkeyhint: 'send' });
-  const form = h('form', { class: 'say', onsubmit: (e: Event) => { e.preventDefault(); if (say.value.trim()) session.chat(say.value.trim()); say.value = ''; } }, say, h('button', { class: 'btn', type: 'submit' }, 'Send'));
+  const form = h('form', { class: 'say', onsubmit: (e: Event) => { e.preventDefault(); if (!say.value.trim() || session.chat(say.value.trim())) say.value = ''; } }, say, h('button', { class: 'btn', type: 'submit' }, 'Send'));
   const muteBtn = h('button', { class: 'link', type: 'button', onclick: () => updateSettings({ chat: !settings.chat }) });
   const chat = h('section', { class: 'chat', 'aria-label': 'Chat' }, lines, form, muteBtn), chatSlot = h('div', { class: 'chat-slot' }, chat);
   let chatOpen = false;
@@ -254,6 +254,7 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
         if (o[kind] === you) return say('sent', [kind === 'draw' ? 'Draw offered' : 'Takeback requested'], button('Cancel', () => session.offer(kind, 'decline')));
       }
       if (session.kind === 'online' && events.length < 2 && !g.online[them]) return say('sent', [`Waiting for ${name} to come back`]);
+      if (session.kind === 'online' && events.length < 2 && chess?.turn() === you) return say('sent', ['Your move. Play soon or the game is called off']);
     }
     notice.hidden = true;
   }
@@ -331,7 +332,7 @@ export function mountGame(root: HTMLElement, session: GameSession, hooks: GameHo
   });
   function fail(message: string) {
     if (root.querySelector('.missing')) return;
-    root.append(h('div', { class: 'missing' }, h('p', {}, message), button('Back to lobby', () => { location.hash = '#/'; }, 'hot')));
+    root.append(h('div', { class: 'missing' }, h('p', { role: 'alert' }, message), button('Back to lobby', () => { location.hash = '#/'; }, 'hot')));
   }
   if (session.game) load(session.game);
   const timer = setInterval(tick, 100), offSettings = onSettings(() => { renderChat(); renderActs(); });

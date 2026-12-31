@@ -105,6 +105,24 @@ describe('optimistic play', () => {
     reduce(s, { t: 'moved', gameId: 'g', ply: 4, move: mv('e5d4'), clock: clock() });
     expect(s.game!.premoves).toEqual([]); // d4e5 is now illegal
   });
+  it('repeats premoves that may have been lost with the connection', () => {
+    const queue = line('d2d4 d4e5'), sent = (r: { send: unknown[] }) => r.send;
+    const s: Local = { ...local(snap('e2e4', { you: 'w', premoves: queue })), resync: true, unsure: true };
+    expect(sent(reduce(s, { t: 'game', game: snap('e2e4', { you: 'w' }) }))).toEqual([{ t: 'premoves', gameId: 'g', ply: 3, moves: queue }]);
+    expect(s.game!.premoves).toEqual(queue);
+    s.resync = true; // the opponent moved meanwhile: the first one is due now
+    const r = reduce(s, { t: 'game', game: snap('e2e4 e7e5', { you: 'w' }) });
+    expect(kinds(r)).toEqual(['move']);
+    expect(sent(r)).toEqual([{ t: 'premoves', gameId: 'g', ply: 3, moves: queue }]);
+    reduce(s, { t: 'moved', gameId: 'g', ply: 3, move: mv('d2d4'), clock: clock() });
+    s.resync = true;
+    expect(sent(reduce(s, { t: 'game', game: snap('e2e4 e7e5 d2d4', { you: 'w', premoves: line('d4e5') }) }))).toEqual([]);
+  });
+  it('is not stopped by an unrelated error while the game is loading', () => {
+    const s: Local = { id: 'g', game: null, pending: 0, resync: false };
+    expect(kinds(reduce(s, { t: 'error', code: 'seek-gone', message: '' }))).toEqual([]);
+    expect(kinds(reduce(s, { t: 'error', code: 'no-game', message: '' }))).toEqual(['error']);
+  });
   it('reports the end once', () => {
     const s = local(snap('e2e4')), result = { winner: 'w', reason: 'resign' } as const;
     expect(kinds(reduce(s, { t: 'ended', gameId: 'g', result, clock: clock() }))).toEqual(['end']);

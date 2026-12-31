@@ -8,6 +8,8 @@ import type { StoredGame } from './store.ts';
 const FIRST_MOVE_MS = 30_000, GRACE_MS = 60_000, GRACE_UNTIMED_MS = 24 * 3_600_000, PREMOVE_MS = 100;
 /** Extra patience for the owner of an invite who is still in the app they shared it from. */
 const INVITE_GRACE_MS = 120_000;
+/** Friends arrive by link, often while the other is looking elsewhere, so they get longer to make their first move. */
+const INVITE_FIRST_MOVE_MS = 180_000;
 export const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
 export function eloDelta(mine: number, theirs: number, score: number, ratedGames: number): number {
@@ -50,9 +52,11 @@ export class Game {
   private waiting: Record<Color, boolean>;
   private lastDrawOffer: Record<Color, number> = { w: -1, b: -1 };
   private readonly host: GameHost;
+  private readonly invite: boolean;
 
-  constructor(host: GameHost, now: number, init: Pick<StoredGame, 'id' | 'white' | 'black' | 'tc' | 'rated' | 'startedAt'>, online: Record<Color, boolean>) {
+  constructor(host: GameHost, now: number, init: Pick<StoredGame, 'id' | 'white' | 'black' | 'tc' | 'rated' | 'startedAt'>, online: Record<Color, boolean>, invite = false) {
     this.host = host;
+    this.invite = invite;
     this.id = init.id;
     this.white = init.white;
     this.black = init.black;
@@ -112,7 +116,7 @@ export class Game {
     if (this.result) return [];
     const list: { at: number; end: () => void }[] = [], { turn, running } = this;
     const at = (t: number, winner: Color | null, reason: EndReason) => list.push({ at: t, end: () => this.end(winner, reason, t) });
-    if (this.ply < 2 && !this.waiting[turn]) at(this.turnAt + FIRST_MOVE_MS, null, 'aborted');
+    if (this.ply < 2 && !this.waiting[turn]) at(this.turnAt + (this.invite ? INVITE_FIRST_MOVE_MS : FIRST_MOVE_MS), null, 'aborted');
     if (running) {
       const r = timeoutResult(this.chess, running);
       at(this.turnAt + this.left(running) + this.host.lag(this, running), r.winner, r.reason);
@@ -138,7 +142,10 @@ export class Game {
   setOnline(c: Color, online: boolean, now: number) {
     this.tick(now);
     if (online === (this.gone[c] === null)) return;
-    this.gone[c] = online ? null : now;
+    // A silent phone counts as online for a while, so an inviter who was already away may only be noticed now.
+    const away = !online && this.invite && this.ply < (c === 'w' ? 1 : 2);
+    if (away) this.waiting[c] = true;
+    this.gone[c] = online ? null : now + (away ? INVITE_GRACE_MS : 0);
     if (!online || !this.waiting[c]) return;
     this.waiting[c] = false;
     if (this.result || this.turn !== c) return;

@@ -113,7 +113,7 @@ export async function startServer(extra: Partial<Options> = {}) {
   /** Two players in one open game. */
   const pair = async (tc = MIN5, rated = false) => {
     const w = await connect(), b = await connect();
-    w.send({ t: 'seek', tc, rated, color: 'w', private: true });
+    w.send({ t: 'seek', tc, rated, color: 'w', private: false });
     b.send({ t: 'join', id: (await w.next('seeking')).seek.id });
     const id = (await w.next('start')).gameId;
     await b.next('start');

@@ -57,7 +57,12 @@ export function mountLobby(root: HTMLElement): () => void {
   const demo = mountDemo();
   const waiting = h('div', { class: 'waiting', hidden: true, role: 'status' });
   const tile = (big: string, small: string, fn: () => void, cls = '') => h('button', { class: `tile ${cls}`, type: 'button', onclick: fn }, h('b', {}, big), h('span', {}, small));
-  const quick = (t: TimeControl) => { if (net.online) net.send({ t: 'quick', tc: t, rated: prefs.rated }); else toast('You are offline. Try again in a moment.'); };
+  let pressed = 0;
+  const quick = (t: TimeControl) => {
+    if (Date.now() - pressed < 800) return; // the second half of a double tap
+    pressed = Date.now();
+    if (net.online) net.send({ t: 'quick', tc: t, rated: prefs.rated }); else toast('You are offline. Try again in a moment.');
+  };
   const speed = (t: TimeControl) => (t.base < 3 * min ? 'Bullet' : t.base < 10 * min ? 'Blitz' : 'Rapid');
   const section = (title: string, box: HTMLElement, empty: string, extra?: HTMLElement) => h('section', {}, h('h2', {}, title, extra), box, h('p', { class: 'empty' }, empty));
 

@@ -115,7 +115,7 @@ export const fmtTc = (tc: TimeControl) => (tc.base ? `${tc.base / 60000 === 0.5 
 const REASONS: Record<GameResult['reason'], string> = {
   checkmate: 'by checkmate', resign: 'by resignation', timeout: 'on time', abandoned: 'opponent left', stalemate: 'by stalemate',
   repetition: 'by repetition', fifty: 'by the fifty-move rule', material: 'neither side can mate', agreement: 'by agreement',
-  'timeout-material': 'time ran out, but no mate was possible', aborted: 'no rating change',
+  'timeout-material': 'time ran out, but no mate was possible', aborted: 'called off before both sides had moved',
 };
 export const reasonText = (r: GameResult, you?: 'w' | 'b' | null) =>
   r.reason === 'abandoned' && you && r.winner !== you ? 'you left the game' : r.reason === 'abandoned' && !you ? 'by abandonment' : REASONS[r.reason];

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, Color, GameResult, Player, Seek, ServerMsg, TimeControl } from '../src/shared/protocol.ts';
-import { eloDelta, Game, type GameHost } from './game.ts';
+import { eloDelta, Game, other, type GameHost } from './game.ts';
 import { Bucket, clientIp } from './net.ts';
 import { staticHandler } from './static.ts';
 import { errorText, HISTORY_LIMIT, toHistory, Writer, type Store, type StoredPlayer } from './store.ts';
@@ -79,7 +79,7 @@ export async function createApp(opts: Options) {
   const conns = new Set<Conn>(), lobby = new Set<Conn>();
   const usersById = new Map<string, User>(), usersByHash = new Map<string, User>();
   const rooms = new Map<string, Room>(), seeks = new Map<string, OpenSeek>();
-  const usedInvites = new Map<string, string>(); // seek id -> game id
+  const usedSeeks = new Map<string, string>(); // seek id -> game id, so a second tap or an old link finds the game
   const perIp = new Map<string, number>(), guestsPerIp = new Map<string, Bucket>();
   let closing = false;
 
@@ -198,12 +198,12 @@ export async function createApp(opts: Options) {
     if (at !== null) r.cancelTimer = time.after(Math.max(0, at - time.now()), () => { game.tick(time.now()); settle(r); });
   }
 
-  function startGame(w: User, b: User, tc: TimeControl, rated: boolean) {
+  function startGame(w: User, b: User, tc: TimeControl, rated: boolean, invite = false) {
     dropSeek(w, false);
     dropSeek(b, false);
     const now = time.now();
     const game = new Game(host, now, { id: newId(8), white: publicPlayer(w), black: publicPlayer(b), tc, rated, startedAt: now },
-      { w: w.conns.size > 0, b: b.conns.size > 0 });
+      { w: w.conns.size > 0, b: b.conns.size > 0 }, invite);
     const r = addRoom(game);
     w.game = b.game = game.id;
     settle(r);
@@ -218,6 +218,7 @@ export async function createApp(opts: Options) {
     if (!s) return;
     s.cancelExpiry?.();
     seeks.delete(s.id);
+    if (s.private) writer.put(`seek:${s.id}`, () => store.dropInvite(s.id));
     u.seek = null;
     if (tell) sendAll(u.conns, { t: 'unseeked' });
     lobbyChanged();
@@ -226,6 +227,7 @@ export async function createApp(opts: Options) {
     dropSeek(owner, false);
     const s: OpenSeek = { id: newId(isPrivate ? 12 : 8), owner, tc, rated, color, private: isPrivate, cancelExpiry: null };
     seeks.set(s.id, s);
+    if (isPrivate) writer.put(`seek:${s.id}`, () => store.saveInvite({ id: s.id, owner: owner.id, tc, rated, color }));
     owner.seek = s.id;
     sendAll(owner.conns, { t: 'seeking', seek: seekView(s), private: isPrivate });
     lobbyChanged();
@@ -233,8 +235,7 @@ export async function createApp(opts: Options) {
   function takeSeek(s: OpenSeek, joiner: User) {
     const ownerColor = s.color === 'random' ? (randomInt(2) ? 'w' : 'b') : s.color;
     const [w, b] = ownerColor === 'w' ? [s.owner, joiner] : [joiner, s.owner];
-    const game = startGame(w, b, s.tc, s.rated);
-    if (s.private) usedInvites.set(s.id, game.id);
+    usedSeeks.set(s.id, startGame(w, b, s.tc, s.rated, s.private).id);
   }
 
   // --- people ---
@@ -350,8 +351,14 @@ export async function createApp(opts: Options) {
   function leave(c: Conn, r: Room) {
     if (!r.conns.delete(c)) return;
     c.rooms.delete(r);
-    if (!r.game.colorOf(c.user!.id)) { presenceSoon(r); lobbyChanged(); }
+    const { game } = r, color = game.colorOf(c.user!.id);
+    if (!color) { presenceSoon(r); lobbyChanged(); return; }
+    if (!game.offers.rematch || atBoard(r, color)) return;
+    if (game.offers.rematch !== color) for (const x of r.conns) if (game.colorOf(x.user!.id)) fail(x, 'opponent-gone');
+    game.offers = {};
+    sendAll(r.conns, { t: 'offers', gameId: game.id, offers: {} });
   }
+  const atBoard = (r: Room, color: Color) => [...r.conns].some((c) => r.game.colorOf(c.user!.id) === color);
 
   async function history(c: Conn, u: User) {
     const saved = await store.history(u.id), ids = new Set(saved.map((g) => g.id));
@@ -394,6 +401,8 @@ export async function createApp(opts: Options) {
       case 'abort': err = game.abort(now); break;
       case 'offer':
         if (m.kind === 'rematch' && game.rematchId) return send(c, { t: 'start', gameId: game.rematchId });
+        // Only the finished board shows a rematch offer, so nobody would ever see this one.
+        if (m.kind === 'rematch' && m.action === 'offer' && game.result && !game.offers.rematch && !atBoard(r, other(color))) return fail(c, 'opponent-gone');
         err = game.offer(color, m.kind, m.action, now);
         if (err === 'rematch') { rematch(c, r, color); err = null; }
     }
@@ -439,7 +448,7 @@ export async function createApp(opts: Options) {
       case 'seek': return u.game ? fail(c, 'busy') : addSeek(u, m.tc, m.rated, m.color, m.private);
       case 'unseek': return dropSeek(u, true);
       case 'join': {
-        const s = seeks.get(m.id), started = usedInvites.get(m.id);
+        const s = seeks.get(m.id), started = usedSeeks.get(m.id);
         if (started && rooms.get(started)?.game.colorOf(u.id)) return send(c, { t: 'start', gameId: started });
         if (!s) return fail(c, 'seek-gone');
         if (s.owner === u) return fail(c, 'own-seek');
@@ -531,7 +540,7 @@ export async function createApp(opts: Options) {
   const sweep = () => {
     const now = time.now();
     for (const [id, r] of rooms) if (r.game.result && !r.conns.size && now - r.game.endedAt > KEEP_GAME_MS) rooms.delete(id);
-    for (const [seek, game] of usedInvites) if (!rooms.has(game)) usedInvites.delete(seek);
+    for (const [seek, game] of usedSeeks) if (!rooms.has(game)) usedSeeks.delete(seek);
     for (const [ip, b] of guestsPerIp) if (b.full) guestsPerIp.delete(ip);
     // Memory is ahead of the database while writes are pending, so nobody is forgotten until it catches up.
     if (writer.idle) for (const u of usersById.values()) {
@@ -556,6 +565,12 @@ export async function createApp(opts: Options) {
         rooms.delete(g.id);
         console.error(`could not restore game ${g.id}:`, errorText(e));
       }
+    }
+    for (const i of await store.invites()) {
+      const row = await store.player({ id: i.owner }), owner = row && addUser(row);
+      if (!owner || owner.game || owner.seek) { writer.put(`seek:${i.id}`, () => store.dropInvite(i.id)); continue; }
+      seeks.set(i.id, { ...i, owner, private: true, cancelExpiry: time.after(INVITE_MS, () => dropSeek(owner, true)) });
+      owner.seek = i.id;
     }
     sweep();
     started = true;

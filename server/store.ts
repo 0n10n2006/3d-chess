@@ -7,6 +7,9 @@ export interface StoredGame {
   moves: MoveInput[]; clocks: [number, number][]; result: GameResult | null; endedAt: number | null;
 }
 
+/** A private challenge somebody may have sent to a friend. */
+export interface StoredInvite { id: string; owner: string; tc: TimeControl; rated: boolean; color: Color | 'random' }
+
 export interface Store {
   init(): Promise<void>;
   player(by: { hash: string } | { id: string }): Promise<StoredPlayer | null>;
@@ -17,6 +20,9 @@ export interface Store {
   liveGames(): Promise<StoredGame[]>;
   game(id: string): Promise<StoredGame | null>;
   history(playerId: string): Promise<StoredGame[]>; // finished, newest first
+  saveInvite(i: StoredInvite): Promise<void>;
+  dropInvite(id: string): Promise<void>;
+  invites(): Promise<StoredInvite[]>;
 }
 export const HISTORY_LIMIT = 50;
 
@@ -37,6 +43,8 @@ const SCHEMA = [
   `create index if not exists games_white on games (white_id, ended_at desc) where result is not null`,
   `create index if not exists games_black on games (black_id, ended_at desc) where result is not null`,
   `create index if not exists games_live on games (id) where result is null`,
+  `create table if not exists invites (
+    id text primary key, owner_id text not null, base integer not null, inc integer not null, rated boolean not null, color text not null)`,
 ];
 
 const packMoves = (ms: MoveInput[]) => ms.map((m) => m.from + m.to + (m.promotion ?? '')).join(' ');
@@ -101,12 +109,23 @@ export class SqlStore implements Store {
       `select * from games where result is not null and (white_id = $1 or black_id = $1) order by ended_at desc limit ${HISTORY_LIMIT}`, [playerId]);
     return rows.map(toGame);
   }
+
+  async saveInvite(i: StoredInvite) {
+    await this.db.query('insert into invites (id, owner_id, base, inc, rated, color) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing',
+      [i.id, i.owner, i.tc.base, i.tc.inc, i.rated, i.color]);
+  }
+  async dropInvite(id: string) { await this.db.query('delete from invites where id = $1', [id]); }
+  async invites() {
+    const { rows } = await this.db.query('select * from invites');
+    return rows.map((r): StoredInvite => ({ id: r.id, owner: r.owner_id, tc: { base: r.base, inc: r.inc }, rated: r.rated, color: r.color }));
+  }
 }
 
 /** For local development and tests: the same behaviour, kept as JSON so nothing is shared by reference. */
 export class MemoryStore implements Store {
   private readonly players = new Map<string, string>();
   private readonly games = new Map<string, string>();
+  private readonly open = new Map<string, string>(); // invites
 
   async init() {}
   // Reads are synchronous inside each write, so two writes can never interleave.
@@ -139,6 +158,9 @@ export class MemoryStore implements Store {
     return this.all().filter((g) => g.result && (g.white.id === id || g.black.id === id))
       .sort((a, b) => b.endedAt! - a.endedAt!).slice(0, HISTORY_LIMIT);
   }
+  async saveInvite(i: StoredInvite) { this.open.set(i.id, JSON.stringify(i)); }
+  async dropInvite(id: string) { this.open.delete(id); }
+  async invites() { return [...this.open.values()].map((s) => JSON.parse(s) as StoredInvite); }
 }
 
 /**

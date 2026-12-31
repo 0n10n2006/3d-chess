@@ -19,7 +19,9 @@ const hooks: GameHooks = {
 };
 
 function message(root: HTMLElement, text: string) {
-  root.replaceChildren(h('div', { class: 'missing' }, h('p', {}, text), button('Back to lobby', () => go('#/'), 'hot')));
+  const back = button('Back to lobby', () => go('#/'), 'hot');
+  root.replaceChildren(h('div', { class: 'missing' }, h('p', { role: 'alert' }, text), back));
+  back.focus({ preventScroll: true });
 }
 /** A page with a title bar, for screens other people write. */
 function page(root: HTMLElement, title: string) {
@@ -38,7 +40,7 @@ function join(root: HTMLElement, id: string): Dispose {
     root.replaceChildren(h('div', { class: 'missing', role: 'status' }, h('p', {}, 'Joining the game')));
     ask();
   }, 'hot')));
-  const off = [net.on((m) => { if (m.t === 'error' && wanted) message(root, m.message); }), net.onReady(ask)];
+  const off = [net.on((m) => { if (m.t === 'error' && wanted) { wanted = false; message(root, m.message); } }), net.onReady(ask)];
   return () => off.forEach((f) => f());
 }
 
@@ -114,13 +116,16 @@ function route() {
 addEventListener('hashchange', route);
 
 // Being paired takes you to the board from anywhere. An invite link is replaced, so Back does not rejoin.
+// So does opening the site while a game waits: a phone may have closed the page in the meantime.
+let greeted = false;
 net.on((m) => {
+  if (m.t === 'welcome' && !greeted) { greeted = true; if (m.activeGame && /^$|^#\/?$|^#\/join\//.test(location.hash)) location.replace(`#/game/${m.activeGame}`); }
   if (m.t === 'start') { if (location.hash.startsWith('#/join')) location.replace(`#/game/${m.gameId}`); else go(`#/game/${m.gameId}`); }
 });
 const offline = h('div', { class: 'offline', role: 'status', hidden: true }, 'Connection lost. Reconnecting');
 document.body.append(offline);
 let bannerTimer = 0;
-const status = (on: boolean) => { clearTimeout(bannerTimer); if (on) offline.hidden = true; else bannerTimer = window.setTimeout(() => { offline.hidden = false; }, 700); };
+const status = (on: boolean) => { clearTimeout(bannerTimer); if (on) offline.hidden = true; else bannerTimer = window.setTimeout(() => { offline.textContent = net.me ? 'Connection lost. Reconnecting' : 'Connecting'; offline.hidden = false; }, 700); };
 net.onStatus(status);
 status(false); // stays hidden if the first connection is quick
 // A tab left open across a deploy asks for files that no longer exist: load the new version instead, but never in a loop.

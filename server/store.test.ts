@@ -47,6 +47,15 @@ describe.each([
     expect(await store.player({ id: 'a' })).toMatchObject({ rating: 1184, ratedGames: 1 });
     expect(await store.player({ id: 'b' })).toMatchObject({ rating: 1216, ratedGames: 1 });
   });
+  it('keeps invites until they are dropped', async () => {
+    const i = { id: 'i1', owner: 'a', tc: { base: 60_000, inc: 1000 }, rated: true, color: 'random' as const };
+    await store.saveInvite(i);
+    await store.saveInvite(i);
+    expect(await store.invites()).toEqual([i]);
+    await store.dropInvite('i1');
+    await store.dropInvite('i1');
+    expect(await store.invites()).toEqual([]);
+  });
   it('orders history newest first', async () => {
     for (const [id, endedAt] of [['g2', 5], ['g3', 9]] as const) {
       await store.saveGame({ ...live, id, rated: false, result: { winner: null, reason: 'agreement' }, endedAt });

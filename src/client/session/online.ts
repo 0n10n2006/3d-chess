@@ -10,6 +10,8 @@ export interface Local {
   pending: number;
   /** We asked for a snapshot because the connection dropped, so a missing move was lost, not rejected. */
   resync: boolean;
+  /** Our premoves changed since the server last spoke of the game, so they may not have reached it. */
+  unsure?: boolean;
 }
 export interface Effects { events: SessionEvent[]; send: ClientMsg[] }
 
@@ -41,30 +43,37 @@ export function reduce(s: Local, m: ServerMsg): Effects {
 
   if (m.t === 'game') {
     if (m.game.id !== s.id) return done();
-    const g = m.game, lost = s.resync;
-    s.resync = false;
+    let g = m.game;
+    const lost = s.resync, unsure = lost && !!s.unsure && !g.result && !!g.you;
+    s.resync = s.unsure = false;
+    /** Repeats the queue as it is on screen, on top of `plies` moves. */
+    const requeue = (plies: number) => { s.unsure = true; send.push({ t: 'premoves', gameId: s.id, ply: plies + (turnAt(plies) === g.you ? 1 : 2), moves: cur!.premoves }); return cur!.premoves; };
     if (!cur) { s.game = g; events.push({ t: 'sync', game: g }); return done(); }
     if (s.pending) {
       const mine = cur.moves[s.pending - 1]!;
       if (lost && !g.result && g.moves.length === s.pending - 1 && starts(cur.moves, g.moves)) {
         send.push({ t: 'move', gameId: s.id, ply: s.pending, ...mine });
-        events.push({ t: 'change', game: (s.game = { ...g, moves: cur.moves, clock: cur.clock, premoves: [] }) });
+        events.push({ t: 'change', game: (s.game = { ...g, moves: cur.moves, clock: cur.clock, premoves: unsure ? requeue(s.pending) : [] }) });
         return done();
       }
       s.pending = 0;
     }
+    const extra = g.moves.length - cur.moves.length, follows = (extra === 0 || extra === 1) && starts(g.moves, cur.moves);
+    if (unsure && follows) g = { ...g, premoves: requeue(g.moves.length) };
     s.game = g;
-    const extra = g.moves.length - cur.moves.length;
-    if ((extra === 0 || extra === 1) && starts(g.moves, cur.moves)) events.push(extra ? { t: 'move', move: g.moves.at(-1)!, game: g } : { t: 'change', game: g });
+    if (follows) events.push(extra ? { t: 'move', move: g.moves.at(-1)!, game: g } : { t: 'change', game: g });
     else events.push({ t: 'sync', game: g });
     if (g.result && !cur.result) events.push({ t: 'end', game: g });
     return done();
   }
+  // Before the game has arrived, only these mean that it never will. Others belong to whatever was pressed earlier.
+  if (m.t === 'error' && !cur && m.code !== 'no-game' && m.code !== 'internal') return done();
   if (m.t === 'error') { events.push({ t: 'error', message: m.message }); return done(); }
   if (m.t === 'start') { if (m.gameId !== s.id && cur?.result) events.push({ t: 'goto', gameId: m.gameId }); return done(); }
   if (!cur || !('gameId' in m) || m.gameId !== s.id) return done();
 
   if (m.t === 'moved') {
+    s.unsure = false;
     const n = cur.moves.length;
     if (m.ply <= n) {
       if (!same(cur.moves[m.ply - 1], m.move)) return reload();
@@ -128,13 +137,14 @@ export class OnlineSession implements GameSession {
     const g = this.#s.game;
     if (!g || g.result || !g.you) return;
     const game = (this.#s.game = { ...g, premoves: moves });
+    this.#s.unsure = true;
     net.send({ t: 'premoves', gameId: g.id, ply: g.moves.length + (turnAt(g.moves.length) === g.you ? 1 : 2), moves });
     this.#run({ events: [{ t: 'change', game }], send: [] });
   }
   offer(kind: OfferKind, action: 'offer' | 'accept' | 'decline') { net.send({ t: 'offer', gameId: this.#s.id, kind, action }); }
   resign() { net.send({ t: 'resign', gameId: this.#s.id }); }
   abort() { net.send({ t: 'abort', gameId: this.#s.id }); }
-  chat(text: string) { net.send({ t: 'chat', gameId: this.#s.id, text }); }
+  chat(text: string) { return net.send({ t: 'chat', gameId: this.#s.id, text }); }
   close() {
     net.send({ t: 'leave', gameId: this.#s.id });
     for (const f of this.#off) f();

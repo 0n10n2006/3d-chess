@@ -251,7 +251,7 @@ class BotSession implements GameSession {
   }
   resign() { this.#do((g, now) => g.resign(this.#you, now)); }
   abort() { this.#do((g, now) => g.abort(now)); }
-  chat() { /* nobody to talk to */ }
+  chat() { return false; } // nobody to talk to
   close() {
     this.#save();
     this.#ac.abort();

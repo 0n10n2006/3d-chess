@@ -438,6 +438,73 @@ describe('lobby', () => {
     expect((await other.next('error')).code).toBe('seek-gone');
   });
 
+  it('waits for an inviter whose phone went silent, even if that shows only after the friend joined', async () => {
+    for (const color of ['w', 'b'] as const) {
+      const s = await server(), owner = await s.connect(), friend = await s.connect();
+      owner.send({ t: 'seek', tc: MIN5, rated: false, color, private: true });
+      friend.send({ t: 'join', id: (await owner.next('seeking')).seek.id });
+      const { gameId } = await friend.next('start');
+      await friend.open(gameId);
+      if (color === 'b') { friend.send({ t: 'move', gameId, ply: 1, ...mv('e2e4') }); await friend.next('moved'); }
+      s.time.advance(22_000);
+      owner.ws.terminate();
+      await friend.next('presence', (m) => !m.online[color]);
+      s.time.advance(150_000);
+      const back = await s.connect(owner.token);
+      expect(back.activeGame).toBe(gameId);
+      s.time.advance(100_000); // and time to look at the board
+      expect((await back.open(gameId)).result).toBeNull();
+      s.time.advance(90_000);
+      expect((await friend.next('ended')).result.reason).toBe('aborted');
+    }
+  });
+
+  it('answers a second tap on a challenge with the game it started', async () => {
+    const s = await server(), owner = await s.connect(), friend = await s.connect();
+    owner.send({ t: 'seek', tc: MIN5, rated: true, color: 'w', private: false });
+    const { id } = (await owner.next('seeking')).seek;
+    friend.send({ t: 'join', id });
+    friend.send({ t: 'join', id });
+    const first = await friend.next('start');
+    expect(await friend.next('start')).toEqual(first);
+    expect((await friend.sync()).filter((m) => m.t === 'error')).toEqual([]);
+  });
+
+  it('keeps invites across a restart, until they are used or cancelled', async () => {
+    const store = new MemoryStore(), one = await server({ store });
+    const invite = async (color: 'w' | 'b') => {
+      const c = await one.connect();
+      c.send({ t: 'seek', tc: MIN5, rated: true, color, private: true });
+      return { c, id: (await c.next('seeking')).seek.id };
+    };
+    const kept = await invite('b'), used = await invite('w'), cancelled = await invite('w');
+    (await one.connect()).send({ t: 'join', id: used.id });
+    await used.c.next('start');
+    cancelled.c.send({ t: 'unseek' });
+    await cancelled.c.next('unseeked');
+    await one.app.close();
+    const two = await server({ store }), friend = await two.connect();
+    for (const x of [used, cancelled]) { friend.send({ t: 'join', id: x.id }); expect((await friend.next('error')).code).toBe('seek-gone'); }
+    const back = await two.connect(kept.c.token);
+    expect(await back.next('seeking')).toMatchObject({ private: true, seek: { id: kept.id, tc: MIN5, rated: true, color: 'b' } });
+    friend.send({ t: 'join', id: kept.id });
+    const { gameId } = await back.next('start');
+    expect((await back.open(gameId)).you).toBe('b');
+  });
+
+  it('does not leave a rematch offer hanging when the opponent has left the board', async () => {
+    const s = await server(), { w, b, id } = await s.pair();
+    w.send({ t: 'resign', gameId: id });
+    await b.next('ended');
+    w.send({ t: 'offer', gameId: id, kind: 'rematch', action: 'offer' });
+    await w.next('offers', (m) => m.offers.rematch === 'w');
+    b.send({ t: 'leave', gameId: id });
+    expect((await w.next('error')).code).toBe('opponent-gone');
+    expect((await w.next('offers')).offers).toEqual({});
+    w.send({ t: 'offer', gameId: id, kind: 'rematch', action: 'offer' });
+    expect((await w.next('error')).code).toBe('opponent-gone');
+  });
+
   it('expires a private seek after 30 minutes away', async () => {
     const s = await server(), owner = await s.connect(), friend = await s.connect();
     owner.send({ t: 'seek', tc: MIN5, rated: false, color: 'w', private: true });

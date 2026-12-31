@@ -20,7 +20,8 @@ export interface GameSession {
   offer(kind: OfferKind, action: 'offer' | 'accept' | 'decline'): void;
   resign(): void;
   abort(): void;
-  chat(text: string): void;
+  /** False if it could not be sent. */
+  chat(text: string): boolean;
   close(): void;
 }
 /** What the review screen opens. Live, finished, bot and pasted-PGN games all convert to this. */
