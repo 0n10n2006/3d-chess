@@ -22,8 +22,11 @@ addEventListener('error', function (e) {
   if (file && document.readyState === 'complete') return; // part of a later page: main.ts sees to it
   if (!file && (t !== window || (app && app.innerText.trim()))) return;
   try { tries = +sessionStorage.getItem('chess.retry') || 0; sessionStorage.setItem('chess.retry', tries + 1); } catch (x) { /* no storage: no retries */ }
-  if (file && tries < 5) return setTimeout(function again() { // reloading without a connection would show the browser's error page
-    fetch('/healthz', { cache: 'no-store' }).then(function () { location.reload(); }, function () { setTimeout(again, 2000); });
+  if (file && tries < 5) return setTimeout(function again() { // reloading while nothing answers would leave us on somebody else's error page
+    fetch('/healthz', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw r; location.reload(); }).catch(function () {
+      if (app && !app.innerText.trim()) app.innerHTML = '<p role="status" style="max-width:26rem;margin:30vh auto 0;padding:0 24px;font:16px/1.5 system-ui,sans-serif">Cannot reach the game. Trying again until the connection is back.</p>';
+      setTimeout(again, 2000);
+    });
   }, 1000 + tries * 1500);
   if (app) app.innerHTML = '<div style="max-width:26rem;margin:30vh auto 0;padding:0 24px;font:16px/1.5 system-ui,sans-serif"><p>The game did not start. Reload the page. If that does not help, update your browser or try another one.</p><button onclick="sessionStorage.removeItem(\'chess.retry\');location.reload()" style="font:inherit;padding:12px 20px">Reload</button></div>';
 }, true);
